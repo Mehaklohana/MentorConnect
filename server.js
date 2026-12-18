@@ -12,6 +12,7 @@ const fs = require('fs');
 const app = express();
 const port = Number(process.env.PORT || 3000);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const { readRegistrations, writeRegistrations, deleteRegistrationByIdentity } = require('./registration-store');
 
 app.use(helmet({
     contentSecurityPolicy: {
@@ -53,8 +54,13 @@ function publicUser(row) {
         company: row.company,
         position: row.position,
         experience: row.experience,
-        linkedin: row.linkedin,
+                linkedin: row.linkedin,
         github: row.github,
+        cvData: row.cv_data,
+        cvFileName: row.cv_file_name,
+        mentorVerificationStatus: row.mentor_verification_status,
+        mentorVerificationRequestedAt: row.mentor_verification_requested_at,
+        mentorVerifiedAt: row.mentor_verified_at,
         createdAt: row.created_at
     };
 }
@@ -154,18 +160,6 @@ app.get('/api/health', asyncRoute(async (req, res) => {
 // ---- NEW REGISTRATION FEED (file-backed; works without the database) ----
 // Lets the admin portal know when someone creates an account, even when the
 // signup happens on a different device (e.g. a visitor via an ngrok tunnel).
-const REGISTRATIONS_FILE = path.join(__dirname, 'data', 'registrations.json');
-
-function readRegistrations() {
-    try { return JSON.parse(fs.readFileSync(REGISTRATIONS_FILE, 'utf8')); }
-    catch (error) { return []; }
-}
-
-function writeRegistrations(list) {
-    fs.mkdirSync(path.dirname(REGISTRATIONS_FILE), { recursive: true });
-    fs.writeFileSync(REGISTRATIONS_FILE, JSON.stringify(list, null, 2));
-}
-
 app.get('/api/registrations', (req, res) => {
     res.json({ registrations: readRegistrations() });
 });
@@ -201,6 +195,63 @@ app.post('/api/registrations/seen', (req, res) => {
     if (changed) writeRegistrations(list);
     res.json({ ok: true, updated: ids.length });
 });
+
+app.delete('/api/registrations/:id', (req, res) => {
+    const removed = deleteRegistrationByIdentity({ id: req.params.id });
+    res.json({ ok: true, removed });
+});
+
+app.post('/api/registrations/delete', (req, res) => {
+    const removed = deleteRegistrationByIdentity({
+        id: req.body && req.body.id,
+        email: req.body && req.body.email
+    });
+    res.json({ ok: true, removed });
+});
+
+// ---- CROSS-BROWSER SYNC (file-backed) ----
+// Messages, connection requests and bell notifications pushed by any browser
+// (e.g. through an ngrok tunnel) are stored server-side so every other browser
+// can pull them. localStorage stays the local cache; this layer makes the data
+// shared. Items carry emails so user ids can be remapped per browser.
+const SYNC_FILE = path.join(__dirname, 'data', 'sync.json');
+
+function readSync() {
+    try { return JSON.parse(fs.readFileSync(SYNC_FILE, 'utf8')); }
+    catch (error) { return { items: [] }; }
+}
+
+function writeSync(db) {
+    fs.mkdirSync(path.dirname(SYNC_FILE), { recursive: true });
+    db.items = db.items.slice(-2000); // cap growth
+    fs.writeFileSync(SYNC_FILE, JSON.stringify(db));
+}
+
+app.get('/api/sync', (req, res) => {
+    res.json(readSync());
+});
+
+app.post('/api/sync', (req, res) => {
+    const incoming = Array.isArray(req.body.items) ? req.body.items : [];
+    const db = readSync();
+    const known = new Set(db.items.map(i => i.id));
+    let added = 0;
+    incoming.forEach(item => {
+        if (!item || !item.id || !item.kind) return;
+        if (known.has(item.id)) return;
+        db.items.push({
+            id: String(item.id).slice(0, 120),
+            kind: String(item.kind).slice(0, 30),
+            at: String(item.at || new Date().toISOString()),
+            data: item.data || {}
+        });
+        known.add(item.id);
+        added++;
+    });
+    if (added) writeSync(db);
+    res.json({ ok: true, added });
+});
+
 
 app.post('/api/auth/signup', asyncRoute(async (req, res) => {
     const firstName = String(req.body.firstName || '').trim();
@@ -249,7 +300,7 @@ app.get('/api/users/me', authRequired, asyncRoute(async (req, res) => {
 }));
 
 app.patch('/api/users/me', authRequired, asyncRoute(async (req, res) => {
-    const fields = { firstName: 'first_name', lastName: 'last_name', bio: 'bio', photo: 'photo', university: 'university', major: 'major', year: 'year', company: 'company', position: 'position', experience: 'experience', linkedin: 'linkedin', github: 'github' };
+        const fields = { firstName: 'first_name', lastName: 'last_name', bio: 'bio', photo: 'photo', university: 'university', major: 'major', year: 'year', company: 'company', position: 'position', experience: 'experience', linkedin: 'linkedin', github: 'github', cvData: 'cv_data', cvFileName: 'cv_file_name' };
     const entries = Object.keys(fields).filter(key => req.body[key] !== undefined);
     if (!entries.length) return res.status(400).json({ error: 'No profile fields supplied' });
     const values = entries.map(key => req.body[key]);
@@ -265,6 +316,23 @@ app.get('/api/mentors', authRequired, asyncRoute(async (req, res) => {
     res.json({ mentors: result.rows.map(publicUser) });
 }));
 
+// Fetch a single user — admins can view any user incl. their CV for verification
+app.get('/api/users/:id', authRequired, roleRequired('admin'), asyncRoute(async (req, res) => {
+    const user = await getUser(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.json({ user: publicUser(user) });
+}));
+
+// Admin approves a mentor verification request (CV already uploaded by mentor)
+app.patch('/api/users/:id/verify', authRequired, roleRequired('admin'), asyncRoute(async (req, res) => {
+    const result = await pool.query(
+        "UPDATE users SET mentor_verification_status = 'approved', mentor_verified_at = NOW() WHERE id = $1 AND role = 'mentor' RETURNING *",
+        [req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'Mentor not found or not pending' });
+    res.json({ user: publicUser(result.rows[0]) });
+}));
+
 app.post('/api/connections/:userId', authRequired, asyncRoute(async (req, res) => {
     if (req.auth.id === req.params.userId) return res.status(400).json({ error: 'Cannot connect with yourself' });
     const result = await pool.query('INSERT INTO connections (sender_id, receiver_id) VALUES ($1, $2) RETURNING *', [req.auth.id, req.params.userId]);
@@ -273,14 +341,16 @@ app.post('/api/connections/:userId', authRequired, asyncRoute(async (req, res) =
 
 app.get('/api/messages/:userId', authRequired, asyncRoute(async (req, res) => {
     await pool.query('UPDATE messages SET read_at = NOW() WHERE sender_id = $1 AND receiver_id = $2 AND read_at IS NULL', [req.params.userId, req.auth.id]);
-    const result = await pool.query('SELECT id, sender_id AS "senderId", receiver_id AS "receiverId", content, read_at AS "readAt", created_at AS "createdAt" FROM messages WHERE (sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1) ORDER BY created_at', [req.auth.id, req.params.userId]);
+    const result = await pool.query('SELECT id, sender_id AS "senderId", receiver_id AS "receiverId", content, media_type AS "mediaType", media_url AS "mediaUrl", read_at AS "readAt", created_at AS "createdAt" FROM messages WHERE (sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1) ORDER BY created_at', [req.auth.id, req.params.userId]);
     res.json({ messages: result.rows });
 }));
 
 app.post('/api/messages/:userId', authRequired, asyncRoute(async (req, res) => {
     const content = String(req.body.content || '').trim();
     if (!content) return res.status(400).json({ error: 'Message content is required' });
-    const result = await pool.query('INSERT INTO messages (sender_id, receiver_id, content) VALUES ($1, $2, $3) RETURNING id, sender_id AS "senderId", receiver_id AS "receiverId", content, created_at AS "createdAt"', [req.auth.id, req.params.userId, content]);
+    const mediaType = req.body.mediaType === 'audio' ? 'audio' : null;
+    const mediaUrl = mediaType ? String(req.body.mediaUrl || '') : null;
+    const result = await pool.query('INSERT INTO messages (sender_id, receiver_id, content, media_type, media_url) VALUES ($1, $2, $3, $4, $5) RETURNING id, sender_id AS "senderId", receiver_id AS "receiverId", content, media_type AS "mediaType", media_url AS "mediaUrl", created_at AS "createdAt"', [req.auth.id, req.params.userId, content, mediaType, mediaUrl]);
     res.status(201).json({ message: result.rows[0] });
 }));
 

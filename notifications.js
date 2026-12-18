@@ -6,7 +6,74 @@
 
 var UC_NOTES_KEY = 'mentorconnect_ucnotes';
 var UC_NOTES_TAB_KEY = 'mentorconnect_ucnotes_tab';
+var UC_NOTIF_SOUND_KEY = 'mentorconnect_notif_sound';
 var ucNotesFilter = 'all'; // 'all' | 'unread' — panel lists every notification
+var ucAudioCtx = null;
+var ucKnownNoteIds = null;
+var ucKnownUserId = null;
+
+function isNotificationSoundEnabled() {
+    try {
+        var val = localStorage.getItem(UC_NOTIF_SOUND_KEY);
+        return val === null ? true : val === 'true';
+    } catch (e) { return true; }
+}
+
+function ucGetAudioCtx() {
+    try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!ucAudioCtx) ucAudioCtx = new AudioCtx();
+        if (ucAudioCtx.state === 'suspended') {
+            ucAudioCtx.resume().catch(function () {});
+        }
+        return ucAudioCtx;
+    } catch (e) { return null; }
+}
+
+// Unlock AudioContext on first user interaction so incoming notifications can chime
+document.addEventListener('pointerdown', function ucUnlockAudio() {
+    ucGetAudioCtx();
+    document.removeEventListener('pointerdown', ucUnlockAudio);
+}, { once: true });
+
+function playNotificationSound(force) {
+    if (!force && !isNotificationSoundEnabled()) return;
+    var ctx = ucGetAudioCtx();
+    if (!ctx) return;
+    try {
+        var now = ctx.currentTime;
+        var notes = [
+            { freq: 587.33, start: 0, dur: 0.14 },    // D5
+            { freq: 880.00, start: 0.11, dur: 0.24 }  // A5
+        ];
+        notes.forEach(function (n) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(n.freq, now + n.start);
+            gain.gain.setValueAtTime(0.001, now + n.start);
+            gain.gain.exponentialRampToValueAtTime(0.18, now + n.start + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + n.start);
+            osc.stop(now + n.start + n.dur + 0.02);
+        });
+    } catch (e) { /* audio playback unavailable */ }
+}
+
+function toggleNotificationSound(enabled) {
+    try {
+        localStorage.setItem(UC_NOTIF_SOUND_KEY, enabled ? 'true' : 'false');
+    } catch (e) {}
+    if (enabled) {
+        playNotificationSound(true);
+        if (typeof showToast === 'function') showToast('Notification sound is on', 'success');
+    } else {
+        if (typeof showToast === 'function') showToast('Notification sound is off now', 'info');
+    }
+}
 
 function ucGetNotes() {
     try {
@@ -237,7 +304,31 @@ function ucEscape(value) {
 
 function ucRefreshBell() {
     var me = ucCurrentUser();
-    var unread = me ? ucUnreadCount() : 0;
+    var myNotes = me ? ucMyNotes() : [];
+    if (me) {
+        if (ucKnownUserId !== me.id || ucKnownNoteIds === null) {
+            ucKnownUserId = me.id;
+            ucKnownNoteIds = {};
+            myNotes.forEach(function (n) { ucKnownNoteIds[n.id] = true; });
+        } else {
+            var hasNewUnread = false;
+            myNotes.forEach(function (n) {
+                if (!ucKnownNoteIds[n.id]) {
+                    ucKnownNoteIds[n.id] = true;
+                    if ((n.readBy || []).indexOf(me.id) === -1) {
+                        hasNewUnread = true;
+                    }
+                }
+            });
+            if (hasNewUnread) {
+                playNotificationSound(false);
+            }
+        }
+    } else {
+        ucKnownUserId = null;
+        ucKnownNoteIds = null;
+    }
+    var unread = me ? myNotes.filter(function (n) { return (n.readBy || []).indexOf(me.id) === -1; }).length : 0;
     // Drive the header bell badges (student + mentor + admin navs).
     document.querySelectorAll('.notification-badge').forEach(function (badge) {
         badge.textContent = unread > 0 ? (unread > 9 ? '9+' : String(unread)) : '';

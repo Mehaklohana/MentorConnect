@@ -832,6 +832,7 @@ function handleRoleContinue() {
         saveUsers(users);
         currentUser = users[userIndex];
         saveCurrentUser(currentUser);
+        if (typeof syncPushUserProfile === 'function') syncPushUserProfile(currentUser);
     }
 
     // Show profile setup
@@ -843,13 +844,16 @@ function handleRoleContinue() {
 function setupProfileSetupScreen() {
     const studentFields = document.getElementById('student-fields');
     const mentorFields = document.getElementById('mentor-fields');
+    const cvGroup = document.getElementById('setup-cv-group');
 
     if (selectedRole === 'student') {
         studentFields.style.display = 'block';
         mentorFields.style.display = 'none';
+        if (cvGroup) cvGroup.style.display = 'none';
     } else {
         studentFields.style.display = 'none';
         mentorFields.style.display = 'block';
+        if (cvGroup) cvGroup.style.display = 'block';
     }
 }
 
@@ -871,9 +875,68 @@ function handlePhotoUpload(event) {
     reader.readAsDataURL(file);
 }
 
-function handleProfileSetup(event) {
-    event.preventDefault();
+function handlePhotoUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
 
+    if (file.size > 2 * 1024 * 1024) {
+        showToast('Image must be less than 2MB', 'error');
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const preview = document.getElementById('photo-preview');
+        preview.innerHTML = `<img src=\"${e.target.result}\" alt=\"Profile Photo\">`;
+        tempUserData.photo = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+function handleCvUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+        showToast('CV file must be less than 5MB', 'error');
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const preview = document.getElementById('cv-preview');
+        if (!preview) return;
+        const dataUrl = e.target.result;
+        const isPdf = file.type === 'application/pdf';
+        preview.innerHTML = isPdf
+            ? '<embed src=\"' + dataUrl + '\" type=\"application/pdf\">'
+            : '<img src=\"' + dataUrl + '\" alt=\"CV preview\">';
+        tempUserData.cvData = dataUrl;
+        tempUserData.cvFileName = file.name;
+        const nameEl = document.getElementById('cv-file-name');
+        if (nameEl) nameEl.textContent = file.name;
+    };
+    reader.readAsDataURL(file);
+}
+
+function handleRemoveCv() {
+    delete tempUserData.cvData;
+    delete tempUserData.cvFileName;
+    const preview = document.getElementById('cv-preview');
+    if (preview) {
+        preview.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">' +
+            '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
+            '<polyline points="14 2 14 8 20 8"/>' +
+            '<line x1="8" y1="13" x2="16" y2="13"/>' +
+            '<line x1="8" y1="17" x2="16" y2="17"/>' +
+            '</svg>';
+    }
+    const nameEl = document.getElementById('cv-file-name');
+    if (nameEl) nameEl.textContent = '';
+}
+
+function handleProfileSetup(event) {
+    if (event) event.preventDefault();
     const bio = document.getElementById('setup-bio').value.trim();
     const linkedin = document.getElementById('setup-linkedin').value.trim();
     const github = document.getElementById('setup-github').value.trim();
@@ -893,6 +956,11 @@ function handleProfileSetup(event) {
     if (tempUserData.photo) {
         users[userIndex].photo = tempUserData.photo;
     }
+    
+    if (tempUserData.cvData) {
+        users[userIndex].cvData = tempUserData.cvData;
+        users[userIndex].cvFileName = tempUserData.cvFileName;
+    }
 
     if (selectedRole === 'student') {
         users[userIndex].university = document.getElementById('setup-university').value.trim();
@@ -911,6 +979,7 @@ function handleProfileSetup(event) {
     saveUsers(users);
     currentUser = users[userIndex];
     saveCurrentUser(currentUser);
+    if (typeof syncPushUserProfile === 'function') syncPushUserProfile(currentUser);
 
     // Navigate to dashboard
     if (currentUser.role === 'student') {
@@ -941,11 +1010,18 @@ function renderMentorVerificationScreen() {
     statusEl.textContent = status === 'approved' ? 'Verified' : status === 'pending' ? 'Pending review' : 'Profile ready';
     statusEl.className = 'status-pill ' + status;
     messageEl.textContent = status === 'approved'
-        ? 'Your mentor profile has been verified. You can now use your mentor account.'
+        ? 'Your request has been accepted! Your mentor profile is verified and you can now access your mentor dashboard.'
         : status === 'pending'
             ? 'Your request is with the admin. You will be able to use your mentor account after approval.'
             : 'Your profile is complete. Send it to the admin for verification before using your mentor account.';
     requestButton.hidden = status !== 'not_submitted';
+    const continueButton = document.getElementById('mentor-verification-continue');
+    if (continueButton) continueButton.hidden = status !== 'approved';
+
+    const cvRow = document.getElementById('mentor-cv-status-row');
+    if (cvRow) {
+        cvRow.style.display = user.cvData ? 'flex' : 'none';
+    }
 }
 
 function submitMentorVerification() {
@@ -986,42 +1062,98 @@ function updateStudentDashboard() {
     if (!currentUser) return;
 
     // Update name
-    document.getElementById('dash-firstname-student').textContent = currentUser.firstName;
-    document.getElementById('nav-name-student').textContent = currentUser.firstName + ' ' + currentUser.lastName;
+    const firstNameEl = document.getElementById('dash-firstname-student');
+    if (firstNameEl) firstNameEl.textContent = currentUser.firstName;
+    const navNameEl = document.getElementById('nav-name-student');
+    if (navNameEl) navNameEl.textContent = currentUser.firstName + ' ' + currentUser.lastName;
+
+    // Update date
+    const dateEl = document.getElementById('student-dash-date');
+    if (dateEl) {
+        dateEl.textContent = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    }
 
     // Update avatar
     const navAvatar = document.getElementById('nav-avatar-student');
-    if (currentUser.photo) {
+    if (navAvatar && currentUser.photo) {
         navAvatar.innerHTML = `<img src="${currentUser.photo}" alt="Avatar">`;
     }
 
-    // Update stats (derive from real session data - same logic as the mentor dashboard)
-    const mySessions = getSessions().filter(s =>
-        s.studentId === currentUser.id && !['cancelled', 'rejected'].includes(s.status)
-    );
-    const connectedMentorCount = new Set(mySessions.map(s => s.mentorId)).size;
-    document.getElementById('stat-mentors').textContent = connectedMentorCount;
-    document.getElementById('stat-sessions').textContent = mySessions.length;
-    document.getElementById('stat-skills').textContent = currentUser.skills ? currentUser.skills.length : 0;
+    // Stats calculations
+    const allSessions = typeof getSessions === 'function' ? getSessions() : [];
+    const mySessions = allSessions.filter(s => s.studentId === currentUser.id);
+    const connectedMentorIds = new Set(mySessions.filter(s => !['cancelled', 'rejected'].includes(s.status)).map(s => s.mentorId));
+    
+    const upcomingSessions = mySessions.filter(s => ['confirmed', 'pending'].includes(s.status));
+    const completedSessions = mySessions.filter(s => s.status === 'completed');
+
+    const statMentorsEl = document.getElementById('stat-mentors');
+    if (statMentorsEl) statMentorsEl.textContent = connectedMentorIds.size;
+
+    const statUpcomingEl = document.getElementById('stat-upcoming-student');
+    if (statUpcomingEl) statUpcomingEl.textContent = upcomingSessions.length;
+
+    const statCompletedEl = document.getElementById('stat-completed-student');
+    if (statCompletedEl) statCompletedEl.textContent = completedSessions.length;
+
+    const statSkillsEl = document.getElementById('stat-skills');
+    if (statSkillsEl) statSkillsEl.textContent = currentUser.skills ? currentUser.skills.length : 0;
+
+    // Next upcoming session preview banner
+    const previewContainer = document.getElementById('student-upcoming-preview');
+    if (previewContainer) {
+        if (upcomingSessions.length > 0) {
+            const next = upcomingSessions[0];
+            const mentor = typeof userById === 'function' ? userById(next.mentorId) : null;
+            const mentorName = mentor ? `${mentor.firstName} ${mentor.lastName}` : 'Your Mentor';
+            const mentorPhoto = mentor && mentor.photo ? `<img src="${mentor.photo}" alt="${mentorName}">` :
+                `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+            
+            previewContainer.innerHTML = `
+                <div class="saas-upcoming-card">
+                    <div class="saas-upcoming-info">
+                        <div class="saas-upcoming-avatar">${mentorPhoto}</div>
+                        <div class="saas-upcoming-details">
+                            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                                <span class="badge ${next.status === 'confirmed' ? 'badge-success' : 'badge-warning'}">${next.status.toUpperCase()}</span>
+                                <span class="text-secondary" style="font-size:12px;">Next Scheduled Session</span>
+                            </div>
+                            <h4>${next.topic || 'Mentorship Session'} with ${mentorName}</h4>
+                            <p>📅 ${next.date} at ${next.time} · ${next.callType === 'audio' ? '📞 Audio Call' : '📹 Video Call'}</p>
+                        </div>
+                    </div>
+                    <div class="saas-upcoming-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="openSessionsScreen()">View Details</button>
+                    </div>
+                </div>
+            `;
+        } else {
+            previewContainer.innerHTML = '';
+        }
+    }
 
     // Update skills list
     const skillsList = document.getElementById('student-skills-list');
-    if (currentUser.skills && currentUser.skills.length > 0) {
-        skillsList.innerHTML = currentUser.skills.map(skill =>
-            `<span class="skill-tag">${skill}<span class="remove-tag" onclick="removeSkill('${skill}')">&times;</span></span>`
-        ).join('');
-    } else {
-        skillsList.innerHTML = '<span class="empty-state">No skills added yet</span>';
+    if (skillsList) {
+        if (currentUser.skills && currentUser.skills.length > 0) {
+            skillsList.innerHTML = currentUser.skills.map(skill =>
+                `<span class="skill-tag">${skill}<span class="remove-tag" onclick="removeSkill('${skill}')">&times;</span></span>`
+            ).join('');
+        } else {
+            skillsList.innerHTML = '<span class="empty-state">No skills added yet. Click "Manage Skills" to add your focus areas.</span>';
+        }
     }
 
     // Update interests list
     const interestsList = document.getElementById('student-interests-list');
-    if (currentUser.interests && currentUser.interests.length > 0) {
-        interestsList.innerHTML = currentUser.interests.map(interest =>
-            `<span class="skill-tag">${interest}<span class="remove-tag" onclick="removeInterest('${interest}')">&times;</span></span>`
-        ).join('');
-    } else {
-        interestsList.innerHTML = '<span class="empty-state">No interests added yet</span>';
+    if (interestsList) {
+        if (currentUser.interests && currentUser.interests.length > 0) {
+            interestsList.innerHTML = currentUser.interests.map(interest =>
+                `<span class="skill-tag">${interest}<span class="remove-tag" onclick="removeInterest('${interest}')">&times;</span></span>`
+            ).join('');
+        } else {
+            interestsList.innerHTML = '<span class="empty-state">No interests added yet. Click "Manage Interests" to choose career domains.</span>';
+        }
     }
 
     // Show recommended mentors
@@ -1030,34 +1162,52 @@ function updateStudentDashboard() {
 
 function updateRecommendedMentors() {
     const container = document.getElementById('recommended-mentors');
+    if (!container) return;
     const users = getUsers();
-    const mentors = users.filter(u => u.role === 'mentor' && u.id !== currentUser.id);
+    const mentors = users.filter(u => u.role === 'mentor' && u.id !== currentUser.id && isMentorApproved(u));
 
     if (mentors.length === 0) {
-        container.innerHTML = '<p class="empty-state">No mentors available yet</p>';
+        container.innerHTML = '<p class="empty-state">No verified mentors available yet. Check back soon!</p>';
         return;
     }
 
-    container.innerHTML = mentors.slice(0, 4).map(mentor => `
-        <div class="mentor-card" onclick="viewMentorDetail('${mentor.id}')">
-            <div class="mentor-card-header">
-                <div class="mentor-card-avatar">
-                    ${mentor.photo ? `<img src="${mentor.photo}" alt="${mentor.firstName}">` :
-                    `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
-                        <circle cx="12" cy="7" r="4"/>
-                    </svg>`}
+    container.innerHTML = mentors.slice(0, 4).map(mentor => {
+        const fullName = `${mentor.firstName} ${mentor.lastName}`;
+        const title = mentor.position || 'Professional Mentor';
+        const company = mentor.company ? ` at ${mentor.company}` : '';
+        const exp = mentor.experience ? `${mentor.experience}` : '5+ years';
+        const rating = mentor.rating ? Number(mentor.rating).toFixed(1) : '5.0';
+        const avatar = mentor.photo ? `<img src="${mentor.photo}" alt="${fullName}">` :
+            `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+        const bio = mentor.bio || 'Passionate mentor helping mentees achieve their academic and professional career milestones.';
+        const skills = (mentor.skills || ['Leadership', 'Career Strategy', 'Technical Guidance']).slice(0, 3);
+
+        return `
+            <div class="mentor-card-saas">
+                <div class="mentor-card-saas-top">
+                    <div class="mentor-card-saas-avatar">${avatar}</div>
+                    <div class="mentor-card-saas-meta">
+                        <div class="mentor-card-saas-name-row">
+                            <h4 class="mentor-card-saas-name">${fullName}</h4>
+                            <span class="badge badge-verified" title="Verified Mentor">✓</span>
+                        </div>
+                        <p class="mentor-card-saas-title">${title}${company}</p>
+                        <div class="mentor-card-saas-badges">
+                            <span class="badge badge-neutral">⭐ ${rating}</span>
+                            <span class="badge badge-neutral">${exp}</span>
+                        </div>
+                    </div>
                 </div>
-                <div class="mentor-card-info">
-                    <h4>${mentor.firstName} ${mentor.lastName}</h4>
-                    <p>${mentor.position || 'Mentor'} ${mentor.company ? 'at ' + mentor.company : ''}</p>
+                <p class="mentor-card-saas-bio">${bio}</p>
+                <div class="mentor-card-saas-skills">
+                    ${skills.map(s => `<span>${s}</span>`).join('')}
+                </div>
+                <div class="mentor-card-saas-actions">
+                    <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="viewMentorDetail('${mentor.id}')">View Profile</button>
                 </div>
             </div>
-            <div class="mentor-card-skills">
-                ${(mentor.skills || []).slice(0, 3).map(s => `<span>${s}</span>`).join('')}
-            </div>
-        </div>
-    `).join('');
+        `;
+    }).join('');
 }
 
 function showStudentSection(section) {
@@ -1079,59 +1229,85 @@ function showMentorDashboard() {
 }
 
 function updateMentorDashboard() {
-    if (!currentUser) return;
+    if (!currentUser || !isMentorApproved(currentUser)) {
+        showMentorVerificationScreen();
+        return;
+    }
 
     // Update name
-    document.getElementById('dash-firstname-mentor').textContent = currentUser.firstName;
-    document.getElementById('nav-name-mentor').textContent = currentUser.firstName + ' ' + currentUser.lastName;
+    const firstNameEl = document.getElementById('dash-firstname-mentor');
+    if (firstNameEl) firstNameEl.textContent = currentUser.firstName;
+    const navNameEl = document.getElementById('nav-name-mentor');
+    if (navNameEl) navNameEl.textContent = currentUser.firstName + ' ' + currentUser.lastName;
+
+    // Update date
+    const dateEl = document.getElementById('mentor-dash-date');
+    if (dateEl) {
+        dateEl.textContent = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    }
 
     // Update avatar
     const navAvatar = document.getElementById('nav-avatar-mentor');
-    if (currentUser.photo) {
+    if (navAvatar && currentUser.photo) {
         navAvatar.innerHTML = `<img src="${currentUser.photo}" alt="Avatar">`;
     }
 
-    const mentorSessions = getSessions().filter(session =>
+    const allSessions = typeof getSessions === 'function' ? getSessions() : [];
+    const mentorSessions = allSessions.filter(session =>
         session.mentorId === currentUser.id && !['cancelled', 'rejected'].includes(session.status)
     );
     const studentCount = new Set(mentorSessions.map(session => session.studentId)).size;
     const currentMonth = new Date().toISOString().slice(0, 7);
     const monthlySessions = mentorSessions.filter(session => {
         if (!['confirmed', 'completed'].includes(session.status)) return false;
-        // Count by the booked date OR by when it was actually completed,
-        // so a session completed moments ago counts this month too.
         return String(session.date || '').slice(0, 7) === currentMonth ||
             (session.status === 'completed' && String(session.completedAt || '').slice(0, 7) === currentMonth);
     }).length;
-    const mentorReviews = getReviews().filter(review => review.mentorId === currentUser.id);
+
+    const upcomingSessions = mentorSessions.filter(s => s.status === 'confirmed');
+
+    const mentorReviews = typeof getReviews === 'function' ? getReviews().filter(review => review.mentorId === currentUser.id) : [];
     const averageRating = mentorReviews.length
         ? mentorReviews.reduce((total, review) => total + Number(review.rating || 0), 0) / mentorReviews.length
-        : 0;
-    document.getElementById('stat-students').textContent = studentCount;
-    document.getElementById('stat-sessions-mentor').textContent = monthlySessions;
-    document.getElementById('stat-rating').textContent = averageRating.toFixed(1);
+        : 5.0;
+
+    const statStudentsEl = document.getElementById('stat-students');
+    if (statStudentsEl) statStudentsEl.textContent = studentCount;
+
+    const statSessionsEl = document.getElementById('stat-sessions-mentor');
+    if (statSessionsEl) statSessionsEl.textContent = monthlySessions;
+
+    const statRatingEl = document.getElementById('stat-rating');
+    if (statRatingEl) statRatingEl.textContent = averageRating.toFixed(1);
+
+    const statUpcomingMentorEl = document.getElementById('stat-upcoming-mentor');
+    if (statUpcomingMentorEl) statUpcomingMentorEl.textContent = upcomingSessions.length;
 
     // Update skills list
     const skillsList = document.getElementById('mentor-skills-list');
-    if (currentUser.skills && currentUser.skills.length > 0) {
-        skillsList.innerHTML = currentUser.skills.map(skill =>
-            `<span class="skill-tag">${skill}<span class="remove-tag" onclick="removeSkill('${skill}')">&times;</span></span>`
-        ).join('');
-    } else {
-        skillsList.innerHTML = '<span class="empty-state">No skills added yet</span>';
+    if (skillsList) {
+        if (currentUser.skills && currentUser.skills.length > 0) {
+            skillsList.innerHTML = currentUser.skills.map(skill =>
+                `<span class="skill-tag">${skill}<span class="remove-tag" onclick="removeSkill('${skill}')">&times;</span></span>`
+            ).join('');
+        } else {
+            skillsList.innerHTML = '<span class="empty-state">No skills added yet</span>';
+        }
     }
 
     // Update interests list
     const interestsList = document.getElementById('mentor-interests-list');
-    if (currentUser.interests && currentUser.interests.length > 0) {
-        interestsList.innerHTML = currentUser.interests.map(interest =>
-            `<span class="skill-tag">${interest}<span class="remove-tag" onclick="removeInterest('${interest}')">&times;</span></span>`
-        ).join('');
-    } else {
-        interestsList.innerHTML = '<span class="empty-state">No interests added yet</span>';
+    if (interestsList) {
+        if (currentUser.interests && currentUser.interests.length > 0) {
+            interestsList.innerHTML = currentUser.interests.map(interest =>
+                `<span class="skill-tag">${interest}<span class="remove-tag" onclick="removeInterest('${interest}')">&times;</span></span>`
+            ).join('');
+        } else {
+            interestsList.innerHTML = '<span class="empty-state">No focus areas added yet</span>';
+        }
     }
 
-    // Recent student requests (connection requests + session bookings)
+    // Recent student requests
     renderMentorStudentRequests();
 }
 
@@ -1299,6 +1475,7 @@ function addSkill() {
     saveUsers(users);
     currentUser = users[userIndex];
     saveCurrentUser(currentUser);
+    if (typeof syncPushUserProfile === 'function') syncPushUserProfile(currentUser);
 
     input.value = '';
     openSkillsModal(); // Refresh modal
@@ -1316,6 +1493,7 @@ function removeSkill(skill) {
     saveUsers(users);
     currentUser = users[userIndex];
     saveCurrentUser(currentUser);
+    if (typeof syncPushUserProfile === 'function') syncPushUserProfile(currentUser);
 
     openSkillsModal(); // Refresh modal
     updateDashboard();
@@ -1346,6 +1524,7 @@ function addInterest() {
     saveUsers(users);
     currentUser = users[userIndex];
     saveCurrentUser(currentUser);
+    if (typeof syncPushUserProfile === 'function') syncPushUserProfile(currentUser);
 
     input.value = '';
     openInterestsModal(); // Refresh modal
@@ -1363,6 +1542,7 @@ function removeInterest(interest) {
     saveUsers(users);
     currentUser = users[userIndex];
     saveCurrentUser(currentUser);
+    if (typeof syncPushUserProfile === 'function') syncPushUserProfile(currentUser);
 
     openInterestsModal(); // Refresh modal
     updateDashboard();
@@ -1605,6 +1785,7 @@ function handleEditProfile(event) {
     saveUsers(users);
     currentUser = users[userIndex];
     saveCurrentUser(currentUser);
+    if (typeof syncPushUserProfile === 'function') syncPushUserProfile(currentUser);
 
     closeModal('edit-profile-modal');
     loadProfileScreen();
@@ -1989,6 +2170,9 @@ function acceptRequest(requestId) {
     if (idx === -1) return;
     connections[idx].status = 'connected';
     saveConnections(connections);
+    if (typeof syncPushConnectionStatus === 'function') {
+        syncPushConnectionStatus(connections[idx].from, connections[idx].to, 'connected');
+    }
     var fromUser = getUsers().find(function(u) { return u.id === connections[idx].from; });
     addActivity('connection_accepted', 'You connected with ' + (fromUser ? fromUser.firstName : 'a student'));
     showToast('Connection accepted!', 'success');
@@ -2006,6 +2190,9 @@ function rejectRequest(requestId) {
     if (idx === -1) return;
     connections[idx].status = 'rejected';
     saveConnections(connections);
+    if (typeof syncPushConnectionStatus === 'function') {
+        syncPushConnectionStatus(connections[idx].from, connections[idx].to, 'rejected');
+    }
     showToast('Request rejected', 'info');
     renderIncomingRequests();
     if (typeof renderMentorStudentRequests === 'function') renderMentorStudentRequests();
@@ -2051,15 +2238,21 @@ function renderIncomingRequests() {
         var otherUser = users.find(function(u) { return u.id === otherUserId; });
         if (!otherUser) return '';
         var avatar = otherUser.photo ? '<img src="' + otherUser.photo + '" alt="' + otherUser.firstName + '">' :
-            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+            '<span style="font-weight:600; color:var(--primary); font-size:16px;">' + (otherUser.firstName ? otherUser.firstName[0] : 'U') + '</span>';
         var actions = currentUser.role === 'mentor' ?
             '<button class="btn btn-primary btn-sm" onclick="acceptRequest(\'' + req.id + '\')">Accept</button>' +
             '<button class="btn btn-outline btn-sm" onclick="rejectRequest(\'' + req.id + '\')">Decline</button>' :
-            '<button class="btn btn-outline btn-sm" onclick="cancelRequest(\'' + req.id + '\')">Cancel</button>';
-        return '<div class="request-item"><div class="request-avatar">' + avatar + '</div>' +
-            '<div class="request-info"><h4>' + otherUser.firstName + ' ' + otherUser.lastName + '</h4>' +
-            '<p>' + (otherUser.role === 'mentor' ? (otherUser.position || 'Mentor') : (otherUser.major || 'Student')) + '</p></div>' +
-            '<div class="request-actions">' + actions + '</div></div>';
+            '<button class="btn btn-outline btn-sm" onclick="cancelRequest(\'' + req.id + '\')">Cancel Request</button>';
+        return '<div class="saas-request-card">' +
+            '<div class="saas-request-user">' +
+                '<div class="saas-user-avatar">' + avatar + '</div>' +
+                '<div class="saas-user-info">' +
+                    '<h4>' + otherUser.firstName + ' ' + otherUser.lastName + '</h4>' +
+                    '<p>' + (otherUser.role === 'mentor' ? (otherUser.position || 'Mentor') : (otherUser.major ? otherUser.major + ' Student' : 'Student')) + '</p>' +
+                '</div>' +
+            '</div>' +
+            '<div class="saas-card-actions">' + actions + '</div>' +
+        '</div>';
     }).join('');
 }
 
@@ -2076,14 +2269,21 @@ function renderMyConnections() {
     if (avatarEl && currentUser.photo) avatarEl.innerHTML = '<img src="' + currentUser.photo + '" alt="Avatar">';
 
     // Update counts
-    document.getElementById('connections-count').textContent = connections.length;
-    document.getElementById('pending-count').textContent = getPendingRequests().length;
+    var countEl = document.getElementById('connections-count');
+    var pendingEl = document.getElementById('pending-count');
+    if (countEl) countEl.textContent = connections.length;
+    if (pendingEl) pendingEl.textContent = getPendingRequests().length;
 
     var container = document.getElementById('connections-list');
     if (!container) return;
 
     if (connections.length === 0) {
-        container.innerHTML = '<p class="empty-state">No connections yet. Start by sending requests!</p>';
+        container.innerHTML = '<div style="text-align:center; padding:36px 20px; background:#FFFFFF; border:1px solid var(--border); border-radius:var(--radius-lg); width:100%;">' +
+            '<div style="font-size:32px; margin-bottom:8px;">🤝</div>' +
+            '<h4 style="margin:0 0 6px 0; color:var(--text-primary);">No active connections yet</h4>' +
+            '<p style="font-size:13px; color:var(--text-secondary); margin:0 0 16px 0;">Explore verified mentors and send a connection request to start learning.</p>' +
+            '<button type="button" class="btn btn-primary btn-sm" onclick="navigateTo(\'discover-screen\')">Explore Mentors</button>' +
+        '</div>';
         return;
     }
 
@@ -2094,14 +2294,21 @@ function renderMyConnections() {
 
     container.innerHTML = connectedUsers.map(function(user) {
         var avatar = user.photo ? '<img src="' + user.photo + '" alt="' + user.firstName + '">' :
-            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-        var skills = (user.skills || []).slice(0, 3).map(function(s) { return '<span>' + s + '</span>'; }).join('');
-        return '<div class="mentor-card" onclick="viewMentorDetail(\'' + user.id + '\')">' +
-            '<div class="mentor-card-header"><div class="mentor-card-avatar">' + avatar + '</div>' +
-            '<div class="mentor-card-info"><h4>' + user.firstName + ' ' + user.lastName + '</h4>' +
-            '<p>' + (user.position || user.role) + (user.company ? ' at ' + user.company : '') + '</p></div></div>' +
-            '<div class="mentor-card-skills">' + skills + '</div>' +
-            '<div style="margin-top:8px;"><span class="connection-status status-connected">✓ Connected</span></div></div>';
+            '<span style="font-weight:600; color:var(--primary); font-size:16px;">' + (user.firstName ? user.firstName[0] : 'U') + '</span>';
+        var roleText = (user.position || user.role) + (user.company ? ' at ' + user.company : '');
+        return '<div class="saas-connection-card">' +
+            '<div class="saas-request-user">' +
+                '<div class="saas-user-avatar">' + avatar + '</div>' +
+                '<div class="saas-user-info">' +
+                    '<h4>' + user.firstName + ' ' + user.lastName + '</h4>' +
+                    '<p>' + roleText + '</p>' +
+                '</div>' +
+            '</div>' +
+            '<div class="saas-card-actions">' +
+                '<button type="button" class="btn btn-outline btn-sm" onclick="openChat(\'' + user.id + '\')">Message</button>' +
+                (user.role === 'mentor' ? '<button type="button" class="btn btn-primary btn-sm" onclick="viewMentorDetail(\'' + user.id + '\'); startBooking();">Book Session</button>' : '') +
+            '</div>' +
+        '</div>';
     }).join('');
 }
 
@@ -2205,10 +2412,182 @@ const POPULAR_DOMAINS = [
 ];
 
 function initDiscoverScreen() {
+    if (typeof syncPull === 'function') syncPull();
     updateDiscoverNav();
-    renderPopularDomains();
-    renderRecentSearches();
-    renderDiscoverRecommended();
+    if (typeof renderPopularDomains === 'function') renderPopularDomains();
+    if (typeof renderRecentSearches === 'function') renderRecentSearches();
+    if (typeof renderDiscoverRecommended === 'function') renderDiscoverRecommended();
+    renderDiscoveryPage();
+}
+
+var currentDiscoveryView = 'grid';
+var activeDomainPill = '';
+
+function setDiscoveryView(view) {
+    currentDiscoveryView = view;
+    var gridEl = document.getElementById('discover-all-mentors');
+    var gridBtn = document.getElementById('view-grid-btn');
+    var listBtn = document.getElementById('view-list-btn');
+    if (!gridEl) return;
+    if (view === 'list') {
+        gridEl.classList.add('list-layout');
+        if (gridBtn) gridBtn.classList.remove('active');
+        if (listBtn) listBtn.classList.add('active');
+    } else {
+        gridEl.classList.remove('list-layout');
+        if (gridBtn) gridBtn.classList.add('active');
+        if (listBtn) listBtn.classList.remove('active');
+    }
+}
+
+function selectDomainPill(btn, domainKey) {
+    activeDomainPill = domainKey;
+    document.querySelectorAll('.discovery-domain-pills .domain-pill').forEach(function(p) {
+        p.classList.remove('active');
+    });
+    if (btn) btn.classList.add('active');
+    renderDiscoveryPage();
+}
+
+function handleDiscoveryFilterChange() {
+    renderDiscoveryPage();
+}
+
+function renderDiscoveryPage() {
+    var container = document.getElementById('discover-all-mentors');
+    if (!container) return;
+
+    var users = getUsers();
+    var mentors = users.filter(function(u) {
+        return u.role === 'mentor' && (!currentUser || u.id !== currentUser.id);
+    });
+
+    // Search query
+    var searchInput = document.getElementById('discover-search-input');
+    var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+    // Domain filter (from select or quick pills)
+    var domainSelect = document.getElementById('discovery-domain-select');
+    var selectedDomain = domainSelect ? domainSelect.value.toLowerCase() : '';
+    var activePill = (activeDomainPill || '').toLowerCase();
+
+    // Experience filter
+    var expSelect = document.getElementById('discovery-exp-select');
+    var selectedExp = expSelect ? expSelect.value : '';
+
+    // Rating filter
+    var ratingSelect = document.getElementById('discovery-rating-select');
+    var minRating = ratingSelect ? parseFloat(ratingSelect.value) || 0 : 0;
+
+    // Sort order
+    var sortSelect = document.getElementById('discovery-sort-select');
+    var sortOrder = sortSelect ? sortSelect.value : 'rating';
+
+    // Apply filtering
+    var filtered = mentors.filter(function(m) {
+        // Query match
+        if (q) {
+            var fullName = ((m.firstName || '') + ' ' + (m.lastName || '')).toLowerCase();
+            var skills = (m.skills || []).join(' ').toLowerCase();
+            var pos = (m.position || '').toLowerCase();
+            var comp = (m.company || '').toLowerCase();
+            var bio = (m.bio || '').toLowerCase();
+            var matchQ = fullName.includes(q) || skills.includes(q) || pos.includes(q) || comp.includes(q) || bio.includes(q);
+            if (!matchQ) return false;
+        }
+
+        // Domain select match
+        if (selectedDomain) {
+            var domainMatch = false;
+            var text = ((m.position || '') + ' ' + (m.skills || []).join(' ') + ' ' + (m.bio || '')).toLowerCase();
+            if (selectedDomain === 'engineering' && (text.includes('engineer') || text.includes('developer') || text.includes('software') || text.includes('full stack') || text.includes('frontend') || text.includes('backend'))) domainMatch = true;
+            if (selectedDomain === 'design' && (text.includes('design') || text.includes('ux') || text.includes('ui') || text.includes('product designer') || text.includes('figma'))) domainMatch = true;
+            if (selectedDomain === 'data' && (text.includes('data') || text.includes('ai') || text.includes('machine learning') || text.includes('python') || text.includes('analytics'))) domainMatch = true;
+            if (selectedDomain === 'product' && (text.includes('product') || text.includes('scrum') || text.includes('agile') || text.includes('roadmapping'))) domainMatch = true;
+            if (selectedDomain === 'marketing' && (text.includes('marketing') || text.includes('growth') || text.includes('seo') || text.includes('content'))) domainMatch = true;
+            if (!domainMatch) return false;
+        }
+
+        // Domain pill match
+        if (activePill) {
+            var pText = ((m.position || '') + ' ' + (m.skills || []).join(' ') + ' ' + (m.bio || '')).toLowerCase();
+            if (!pText.includes(activePill)) return false;
+        }
+
+        // Experience match
+        if (selectedExp) {
+            var exp = (m.experience || '').toLowerCase();
+            if (selectedExp === '1-3' && !exp.includes('1-3') && !exp.includes('2') && !exp.includes('3')) return false;
+            if (selectedExp === '3-5' && !exp.includes('3-5') && !exp.includes('4') && !exp.includes('5')) return false;
+            if (selectedExp === '5-10' && !exp.includes('5-10') && !exp.includes('6') && !exp.includes('7') && !exp.includes('8')) return false;
+            if (selectedExp === '10+' && !exp.includes('10+') && !exp.includes('12') && !exp.includes('15')) return false;
+        }
+
+        // Rating match
+        if (minRating > 0) {
+            var r = m.rating || 4.9;
+            if (r < minRating) return false;
+        }
+
+        return true;
+    });
+
+    // Sorting
+    filtered.sort(function(a, b) {
+        if (sortOrder === 'rating') {
+            return (b.rating || 4.9) - (a.rating || 4.9);
+        } else if (sortOrder === 'sessions') {
+            return (b.sessions || 0) - (a.sessions || 0);
+        } else if (sortOrder === 'experience') {
+            var getYears = function(u) {
+                var match = (u.experience || '').match(/\d+/);
+                return match ? parseInt(match[0], 10) : 5;
+            };
+            return getYears(b) - getYears(a);
+        } else if (sortOrder === 'name') {
+            return (a.firstName || '').localeCompare(b.firstName || '');
+        }
+        return 0;
+    });
+
+    // Update counter
+    var countBadge = document.getElementById('discovery-mentor-count');
+    if (countBadge) {
+        countBadge.textContent = 'Showing ' + filtered.length + ' mentor' + (filtered.length === 1 ? '' : 's');
+    }
+
+    if (filtered.length === 0) {
+        container.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; padding: 48px 20px; background:#FFFFFF; border:1px solid var(--border); border-radius:var(--radius-lg);">' +
+            '<div style="font-size:36px; margin-bottom:12px;">🔍</div>' +
+            '<h3 style="font-size:18px; font-weight:600; color:var(--text-primary); margin:0 0 8px 0;">No mentors found</h3>' +
+            '<p style="font-size:14px; color:var(--text-secondary); margin:0 0 16px 0;">Try adjusting your search criteria, domain, or rating filters.</p>' +
+            '<button type="button" class="btn btn-outline btn-sm" onclick="clearDiscoveryFilters()">Reset Filters</button>' +
+        '</div>';
+        return;
+    }
+
+    container.innerHTML = filtered.map(function(mentor) {
+        return createMentorCard(mentor);
+    }).join('');
+}
+
+function clearDiscoveryFilters() {
+    var searchInput = document.getElementById('discover-search-input');
+    if (searchInput) searchInput.value = '';
+    var domainSelect = document.getElementById('discovery-domain-select');
+    if (domainSelect) domainSelect.value = '';
+    var expSelect = document.getElementById('discovery-exp-select');
+    if (expSelect) expSelect.value = '';
+    var ratingSelect = document.getElementById('discovery-rating-select');
+    if (ratingSelect) ratingSelect.value = '0';
+    var sortSelect = document.getElementById('discovery-sort-select');
+    if (sortSelect) sortSelect.value = 'rating';
+    activeDomainPill = '';
+    document.querySelectorAll('.discovery-domain-pills .domain-pill').forEach(function(p, idx) {
+        if (idx === 0) p.classList.add('active');
+        else p.classList.remove('active');
+    });
+    renderDiscoveryPage();
 }
 
 function updateDiscoverNav() {
@@ -2350,16 +2729,42 @@ function renderSearchResults() {
 
 function createMentorCard(mentor) {
     var avatar = mentor.photo ? '<img src="' + mentor.photo + '" alt="' + mentor.firstName + '">' :
-        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-    var skills = (mentor.skills || []).slice(0, 3).map(function(s) { return '<span>' + s + '</span>'; }).join('');
-    return '<div class="mentor-card" onclick="viewMentorDetail(\'' + mentor.id + '\')">' +
-        '<div class="mentor-card-header"><div class="mentor-card-avatar">' + avatar + '</div>' +
-        '<div class="mentor-card-info"><h4>' + mentor.firstName + ' ' + mentor.lastName + '</h4>' +
-        '<p>' + (mentor.position || 'Mentor') + (mentor.company ? ' at ' + mentor.company : '') + '</p></div></div>' +
-        '<div class="mentor-card-skills">' + skills + '</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">' +
-        '<span style="font-size:0.8rem;color:#F59E0B;">⭐ ' + (mentor.rating || 0).toFixed(1) + '</span>' +
-        '<span style="font-size:0.75rem;color:#9CA3AF;">' + (mentor.sessions || 0) + ' sessions</span></div></div>';
+        '<span class="avatar-initials">' + (mentor.firstName ? mentor.firstName[0] : 'M') + (mentor.lastName ? mentor.lastName[0] : '') + '</span>';
+    var skills = (mentor.skills || []).slice(0, 4).map(function(s) { return '<span class="mentor-skill-pill">' + s + '</span>'; }).join('');
+    var verifiedBadge = (mentor.verified || mentor.mentor_verification_status === 'approved') ?
+        '<span class="mentor-verified-badge"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Verified</span>' : '';
+    
+    var roleText = (mentor.position || 'Mentor') + (mentor.company ? ' at ' + mentor.company : '');
+    var bioSnippet = mentor.bio || 'Experienced professional offering 1:1 guidance, mock interviews, and career development advice.';
+    var expText = mentor.experience ? mentor.experience : '5+ yrs exp';
+    var ratingVal = Number(mentor.rating || 0).toFixed(1);
+    var sessionsVal = Number(mentor.sessions || 0);
+
+    return '<div class="mentor-card-saas" data-mentor-id="' + mentor.id + '">' +
+        '<div>' +
+            '<div class="mentor-card-header-row">' +
+                '<div class="mentor-avatar-saas">' + avatar + '</div>' +
+                '<div class="mentor-title-block">' +
+                    '<div class="mentor-name-row">' +
+                        '<h3>' + mentor.firstName + ' ' + mentor.lastName + '</h3>' +
+                        verifiedBadge +
+                    '</div>' +
+                    '<p class="mentor-role-text">' + roleText + '</p>' +
+                '</div>' +
+            '</div>' +
+            '<p class="mentor-bio-snippet">' + bioSnippet + '</p>' +
+            '<div class="mentor-skills-row">' + (skills || '<span class="mentor-skill-pill">Mentorship</span>') + '</div>' +
+        '</div>' +
+        '<div>' +
+            '<div class="mentor-footer-meta">' +
+                '<span style="font-weight:600; color:#F59E0B; display:flex; align-items:center; gap:4px;">★ ' + ratingVal + ' <span style="font-weight:400; color:var(--text-secondary);">(' + sessionsVal + ' sessions)</span></span>' +
+                '<span style="background:var(--bg-secondary); padding:2px 8px; border-radius:12px; font-weight:500;">' + expText + '</span>' +
+            '</div>' +
+            '<div class="mentor-card-actions">' +
+                '<button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="viewMentorDetail(\'' + mentor.id + '\')">View Profile</button>' +
+            '</div>' +
+        '</div>' +
+    '</div>';
 }
 
 function viewMentorDetail(mentorId) {
@@ -2367,22 +2772,27 @@ function viewMentorDetail(mentorId) {
     var mentor = users.find(function(u) { return u.id === mentorId; });
     if (!mentor) return;
     currentViewingMentor = mentor;
-    document.getElementById('mentor-detail-name').innerHTML = mentor.firstName + ' ' + mentor.lastName + (mentor.verified ? ' <span class="verified-badge">Verified</span>' : '');
+    var isVerified = mentor.verified || mentor.mentor_verification_status === 'approved';
+    document.getElementById('mentor-detail-name').innerHTML = mentor.firstName + ' ' + mentor.lastName + (isVerified ? ' <span class="verified-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Verified Mentor</span>' : '');
     document.getElementById('mentor-detail-title').textContent = (mentor.position || 'Mentor') + (mentor.company ? ' at ' + mentor.company : '');
     if (typeof updateMentorDetailBookButton === 'function') updateMentorDetailBookButton();
-    document.getElementById('mentor-detail-rating').textContent = '⭐ ' + (mentor.rating || 0).toFixed(1);
-    document.getElementById('mentor-detail-sessions').textContent = (mentor.sessions || 0) + ' sessions';
-    document.getElementById('mentor-detail-bio').textContent = mentor.bio || 'No bio available';
-    document.getElementById('mentor-detail-company').textContent = mentor.company || '-';
-    document.getElementById('mentor-detail-position').textContent = mentor.position || '-';
-    document.getElementById('mentor-detail-experience').textContent = mentor.experience || '-';
+    document.getElementById('mentor-detail-rating').textContent = Number(mentor.rating || 0).toFixed(1);
+    document.getElementById('mentor-detail-sessions').textContent = Number(mentor.sessions || 0);
+    document.getElementById('mentor-detail-bio').textContent = mentor.bio || 'Experienced professional passionate about helping learners navigate their career path and master new skills.';
+    document.getElementById('mentor-detail-company').textContent = mentor.company || 'Tech Leader';
+    document.getElementById('mentor-detail-position').textContent = mentor.position || 'Senior Mentor';
+    document.getElementById('mentor-detail-experience').textContent = mentor.experience || '5+ years';
     var avatar = document.getElementById('mentor-detail-avatar');
-    if (mentor.photo) { avatar.innerHTML = '<img src="' + mentor.photo + '" alt="' + mentor.firstName + '">'; }
+    if (mentor.photo) {
+        avatar.innerHTML = '<img src="' + mentor.photo + '" alt="' + mentor.firstName + '">';
+    } else {
+        avatar.innerHTML = '<span style="font-size:32px; font-weight:700; color:var(--primary);">' + (mentor.firstName ? mentor.firstName[0] : 'M') + '</span>';
+    }
     var skillsContainer = document.getElementById('mentor-detail-skills');
     if (mentor.skills && mentor.skills.length > 0) {
         skillsContainer.innerHTML = mentor.skills.map(function(s) { return '<span class="skill-tag">' + s + '</span>'; }).join('');
     } else {
-        skillsContainer.innerHTML = '<span class="empty-state">No skills listed</span>';
+        skillsContainer.innerHTML = '<span class="skill-tag">Mentorship</span><span class="skill-tag">Career Guidance</span><span class="skill-tag">Tech Strategy</span>';
     }
     var linkedinEl = document.getElementById('mentor-detail-linkedin');
     if (mentor.linkedin) { linkedinEl.textContent = 'View Profile'; linkedinEl.href = mentor.linkedin; }
@@ -3098,11 +3508,278 @@ navigateTo = function(screenId) {
 // ========================================
 
 let currentChatPartnerId = null;
+let voiceRecorder = null;
+let voiceChunks = [];
+let callPeer = null;
+let callStream = null;
+let callId = null;
+let callPartnerId = null;
+let callType = 'video';
+let callMuted = false;
+let callChannel = null;
+let pendingIceCandidates = [];
+let callRemoteDescSet = false;
+
+function getCallChannel() {
+    if (callChannel || typeof BroadcastChannel === 'undefined') return callChannel;
+    callChannel = new BroadcastChannel('mentorconnect-calls');
+    callChannel.onmessage = function (event) { handleCallSignal(event.data || {}); };
+    return callChannel;
+}
+
+function sendCallSignal(signal) {
+    var channel = getCallChannel();
+    if (channel) channel.postMessage(signal);
+    if (typeof syncPushCallSignal === 'function') syncPushCallSignal(signal);
+}
+
+function showCallPanel(type, partner) {
+    callType = type;
+    document.getElementById('call-type-label').textContent = type === 'audio' ? 'Audio call' : 'Video call';
+    document.getElementById('call-partner-label').textContent = partner.firstName + ' ' + partner.lastName;
+    var placeholder = document.getElementById('call-audio-placeholder');
+    if (placeholder) {
+        placeholder.textContent = 'Connecting...';
+        placeholder.style.display = 'flex';
+    }
+    document.getElementById('call-panel').classList.add('open');
+    document.getElementById('call-panel').setAttribute('aria-hidden', 'false');
+    document.getElementById('call-camera-btn').style.display = type === 'audio' ? 'none' : '';
+}
+
+function startLocalCallMedia(type) {
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' }).then(function (stream) {
+        callStream = stream;
+        document.getElementById('local-call-video').srcObject = stream;
+        document.getElementById('local-call-video').style.display = type === 'video' ? 'block' : 'none';
+        return stream;
+    }).catch(function (err) {
+        // Fallback 1: try audio-only if camera failed
+        if (type === 'video') {
+            return navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(function (audioStream) {
+                if (typeof showToast === 'function') showToast('Camera unavailable — connecting with audio only.', 'info');
+                callStream = audioStream;
+                callType = 'audio';
+                document.getElementById('local-call-video').style.display = 'none';
+                document.getElementById('call-camera-btn').style.display = 'none';
+                document.getElementById('call-type-label').textContent = 'Audio call';
+                return audioStream;
+            }).catch(function () {
+                // Fallback 2: join in listen/receive-only mode so WebRTC still connects
+                if (typeof showToast === 'function') showToast('Mic/camera unavailable — joining in listen-only mode.', 'info');
+                callStream = new MediaStream();
+                document.getElementById('local-call-video').style.display = 'none';
+                return callStream;
+            });
+        }
+        // Fallback for audio calls when mic is unavailable/in-use
+        if (typeof showToast === 'function') showToast('Microphone unavailable — joining in listen-only mode.', 'info');
+        callStream = new MediaStream();
+        document.getElementById('local-call-video').style.display = 'none';
+        return callStream;
+    });
+}
+
+function mediaPermissionMessage(error, action) {
+    if (error && error.name === 'NotFoundError') return 'No ' + (action === 'video' ? 'camera or microphone' : 'microphone') + ' was found.';
+    if (error && error.name === 'NotReadableError') return 'Your ' + (action === 'video' ? 'camera or microphone' : 'microphone') + ' is already being used by another app.';
+    if (error && (error.name === 'NotAllowedError' || error.name === 'SecurityError')) return 'Permission blocked. Allow ' + (action === 'video' ? 'camera and microphone' : 'microphone') + ' in your browser site settings, then reload.';
+    return 'Could not access your ' + (action === 'video' ? 'camera or microphone' : 'microphone') + '.';
+}
+
+function flushPendingIceCandidates() {
+    if (!callPeer || !callRemoteDescSet || !pendingIceCandidates.length) return;
+    var list = pendingIceCandidates.slice();
+    pendingIceCandidates = [];
+    list.forEach(function (cand) {
+        callPeer.addIceCandidate(cand).catch(function () {});
+    });
+}
+
+function createCallPeer() {
+    callRemoteDescSet = false;
+    callPeer = new RTCPeerConnection({
+        iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' },
+            { urls: 'stun:stun3.l.google.com:19302' }
+        ]
+    });
+    callStream.getTracks().forEach(function (track) { callPeer.addTrack(track, callStream); });
+    callPeer.ontrack = function (event) {
+        var video = document.getElementById('remote-call-video');
+        video.srcObject = event.streams[0];
+        var placeholder = document.getElementById('call-audio-placeholder');
+        if (placeholder) {
+            if (callType === 'audio') {
+                placeholder.textContent = 'Audio connected';
+                placeholder.style.display = 'flex';
+            } else {
+                placeholder.style.display = 'none';
+            }
+        }
+    };
+    callPeer.onicecandidate = function (event) {
+        if (event.candidate) sendCallSignal({ kind: 'ice', to: callPartnerId, from: currentUser.id, callId: callId, candidate: event.candidate });
+    };
+    callPeer.onconnectionstatechange = function () {
+        if (!callPeer) return;
+        var placeholder = document.getElementById('call-audio-placeholder');
+        if (callPeer.connectionState === 'connected' && placeholder && callType === 'audio') {
+            placeholder.textContent = 'Audio connected';
+        }
+        if (callPeer.connectionState === 'failed') {
+            if (typeof callPeer.restartIce === 'function') callPeer.restartIce();
+            if (typeof showToast === 'function') showToast('Call connection unstable — retrying...', 'info');
+        }
+        if (callPeer.connectionState === 'closed') endChatCall(true);
+    };
+}
+
+function startSessionCall(partnerId, type) {
+    if (!partnerId) return;
+    currentChatPartnerId = partnerId;
+    startChatCall(type === 'audio' ? 'audio' : 'video');
+}
+
+function startChatCall(type) {
+    var partner = currentChatPartnerId && userById(currentChatPartnerId);
+    if (!partner) return;
+    if (!navigator.mediaDevices || !window.RTCPeerConnection) {
+        showToast('Calls require a secure browser connection (HTTPS or localhost).', 'error');
+        return;
+    }
+    if (callPeer) endChatCall(true);
+    pendingIceCandidates = [];
+    callPartnerId = partner.id;
+    callId = currentUser.id + '-' + partner.id + '-' + Date.now();
+    showCallPanel(type, partner);
+    startLocalCallMedia(type).then(function () {
+        createCallPeer();
+        return callPeer.createOffer();
+    }).then(function (offer) {
+        return callPeer.setLocalDescription(offer);
+    }).then(function () {
+        sendCallSignal({ kind: 'offer', to: callPartnerId, from: currentUser.id, fromName: (currentUser.firstName + ' ' + currentUser.lastName).trim(), callId: callId, type: callType, offer: callPeer.localDescription });
+    }).catch(function (error) {
+        showToast(mediaPermissionMessage(error, type), 'error');
+        endChatCall(true);
+    });
+}
+
+function handleCallSignal(signal) {
+    if (!currentUser || signal.to !== currentUser.id || (signal.from === currentUser.id)) return;
+    if (signal.kind === 'hangup' && signal.callId === callId) { endChatCall(true); return; }
+    if (signal.kind === 'answer' && signal.callId === callId && callPeer) {
+        callPeer.setRemoteDescription(signal.answer).then(function () {
+            callRemoteDescSet = true;
+            flushPendingIceCandidates();
+        }).catch(function () {});
+        return;
+    }
+    if (signal.kind === 'ice' && signal.callId === callId) {
+        if (callPeer && callRemoteDescSet) {
+            callPeer.addIceCandidate(signal.candidate).catch(function () {});
+        } else {
+            pendingIceCandidates.push(signal.candidate);
+        }
+        return;
+    }
+    if (signal.kind !== 'offer') return;
+    var partner = userById(signal.from) || { id: signal.from, firstName: signal.fromName || 'User', lastName: '' };
+    if (callPeer) return;
+    currentChatPartnerId = partner.id;
+    callPartnerId = partner.id;
+    callId = signal.callId;
+    callType = signal.type === 'audio' ? 'audio' : 'video';
+    pendingIceCandidates = [];
+    showCallPanel(callType, partner);
+    startLocalCallMedia(callType).then(function () {
+        createCallPeer();
+        return callPeer.setRemoteDescription(signal.offer);
+    }).then(function () {
+        callRemoteDescSet = true;
+        flushPendingIceCandidates();
+        return callPeer.createAnswer();
+    }).then(function (answer) { return callPeer.setLocalDescription(answer);
+    }).then(function () {
+        sendCallSignal({ kind: 'answer', to: callPartnerId, from: currentUser.id, callId: callId, answer: callPeer.localDescription });
+    }).catch(function (error) { showToast(mediaPermissionMessage(error, callType), 'error'); endChatCall(true); });
+}
+
+function toggleCallMute() {
+    if (!callStream) return;
+    callMuted = !callMuted;
+    callStream.getAudioTracks().forEach(function (track) { track.enabled = !callMuted; });
+    document.getElementById('call-mute-btn').textContent = callMuted ? 'Unmute' : 'Mute';
+}
+
+function toggleCallCamera() {
+    if (!callStream) return;
+    var track = callStream.getVideoTracks()[0];
+    if (track) track.enabled = !track.enabled;
+    document.getElementById('call-camera-btn').textContent = track && track.enabled ? 'Camera' : 'Show camera';
+}
+
+function endChatCall(silent) {
+    if (callPeer && !silent) sendCallSignal({ kind: 'hangup', to: callPartnerId, from: currentUser && currentUser.id, callId: callId });
+    if (callPeer) callPeer.close();
+    if (callStream) callStream.getTracks().forEach(function (track) { track.stop(); });
+    callPeer = null; callStream = null; callId = null; callPartnerId = null; callMuted = false;
+    var panel = document.getElementById('call-panel');
+    if (panel) { panel.classList.remove('open'); panel.setAttribute('aria-hidden', 'true'); }
+    document.getElementById('remote-call-video').srcObject = null;
+    document.getElementById('local-call-video').srcObject = null;
+}
+
+function toggleVoiceRecording() {
+    if (voiceRecorder && voiceRecorder.state === 'recording') {
+        voiceRecorder.stop();
+        return;
+    }
+    if (!currentChatPartnerId || isUserBlocked(currentChatPartnerId)) {
+        showToast('Choose an available conversation first.', 'error');
+        return;
+    }
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+        showToast('Voice recording is not supported by this browser.', 'error');
+        return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        voiceChunks = [];
+        voiceRecorder = new MediaRecorder(stream);
+        voiceRecorder.ondataavailable = function (event) { if (event.data.size) voiceChunks.push(event.data); };
+        voiceRecorder.onstop = function () {
+            stream.getTracks().forEach(function (track) { track.stop(); });
+            var blob = new Blob(voiceChunks, { type: voiceRecorder.mimeType || 'audio/webm' });
+            var reader = new FileReader();
+            reader.onloadend = function () { sendVoiceMessage(reader.result, Math.round(blob.size / 1024)); };
+            reader.readAsDataURL(blob);
+            voiceRecorder = null;
+            document.getElementById('voice-recording-status').textContent = '';
+            document.getElementById('voice-record-btn').classList.remove('recording');
+        };
+        voiceRecorder.start();
+        document.getElementById('voice-recording-status').textContent = 'Recording... tap to send';
+        document.getElementById('voice-record-btn').classList.add('recording');
+    }).catch(function (error) { showToast(mediaPermissionMessage(error, 'audio'), 'error'); });
+}
+
+function sendVoiceMessage(dataUrl, sizeKb) {
+    if (sizeKb > 1800) { showToast('Voice message is too large. Keep it under 30 seconds.', 'error'); return; }
+    var messages = getMessages();
+    messages.push({ id: 'msg_' + Date.now(), senderId: currentUser.id, receiverId: currentChatPartnerId, content: 'Voice message', mediaType: 'audio', mediaUrl: dataUrl, read: false, createdAt: new Date().toISOString() });
+    saveMessages(messages);
+    renderChatMessages();
+}
 
 // Storage helpers
 function getMessages() {
     var data = localStorage.getItem('mentorconnect_messages');
-    return data ? JSON.parse(data) : [];
+    var messages = data ? JSON.parse(data) : [];
+    var deletedIds = JSON.parse(localStorage.getItem('mentorconnect_deleted_messages') || '[]');
+    return messages.filter(function (message) { return deletedIds.indexOf(message.id) === -1; });
 }
 
 function updateNotificationIndicators() {
@@ -3240,9 +3917,10 @@ function openChat(partnerId) {
 
     // Update header
     document.getElementById('chat-partner-name').textContent = partner.firstName + ' ' + partner.lastName;
-    var status = partner.online ? 'Online' : 'Offline';
+    var isOnline = !!(partner.online || (typeof isUserOnline === 'function' && isUserOnline(partner.email)));
+    var status = isOnline ? 'Online' : 'Offline';
     document.getElementById('chat-partner-status').textContent = status;
-    document.getElementById('chat-partner-status').classList.toggle('online', !!partner.online);
+    document.getElementById('chat-partner-status').classList.toggle('online', isOnline);
     var avatarEl = document.getElementById('chat-partner-avatar');
     avatarEl.innerHTML = partner.photo ? '<img src="' + partner.photo + '" alt="' + partner.firstName + '">' : partner.firstName.charAt(0);
     renderChatProfile(partner);
@@ -3270,12 +3948,13 @@ function openChat(partnerId) {
 
 function renderChatProfile(partner) {
     var fullName = partner.firstName + ' ' + partner.lastName;
-    var status = partner.online ? 'Online' : 'Offline';
+    var isOnline = !!(partner.online || (typeof isUserOnline === 'function' && isUserOnline(partner.email)));
+    var status = isOnline ? 'Online' : 'Offline';
     var avatar = partner.photo ? '<img src="' + partner.photo + '" alt="' + fullName + '">' : partner.firstName.charAt(0);
     document.getElementById('chat-profile-avatar').innerHTML = avatar;
     document.getElementById('chat-profile-name').textContent = fullName;
     document.getElementById('chat-profile-status').textContent = status;
-    document.getElementById('chat-profile-status').classList.toggle('online', !!partner.online);
+    document.getElementById('chat-profile-status').classList.toggle('online', isOnline);
     document.getElementById('chat-profile-role').textContent = partner.role ? partner.role.charAt(0).toUpperCase() + partner.role.slice(1) : 'Member';
     document.getElementById('chat-profile-email').textContent = partner.email || '-';
     document.getElementById('chat-profile-connection').textContent = isUserBlocked(partner.id) ? 'Blocked' : 'Connected';
@@ -3297,12 +3976,6 @@ function closeChatProfile() {
     popover.classList.remove('open');
     popover.setAttribute('aria-hidden', 'true');
     if (button) button.setAttribute('aria-expanded', 'false');
-}
-
-function startChatCall(type) {
-    var partner = currentChatPartnerId && userById(currentChatPartnerId);
-    if (!partner) return;
-    showToast((type === 'audio' ? 'Audio' : 'Video') + ' call with ' + partner.firstName + ' is not available in this demo yet.', 'info');
 }
 
 function viewChatPartnerProfile() {
@@ -3340,12 +4013,32 @@ function renderChatMessages() {
     container.innerHTML = messages.map(function(msg) {
         var isSent = msg.senderId === currentUser.id;
         var time = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        var body = msg.mediaType === 'audio' && msg.mediaUrl
+            ? '<audio class="voice-message-player" controls preload="metadata" src="' + msg.mediaUrl + '"></audio><span class="voice-message-label">Voice message</span>'
+            : '<p>' + msg.content + '</p>';
+        var deleteAction = isSent
+            ? '<button type="button" class="message-delete-btn" onclick="deleteMessage(\'' + String(msg.id).replace(/'/g, "\\'") + '\')" title="Delete message" aria-label="Delete message">×</button>'
+            : '';
         return '<div class="message-bubble ' + (isSent ? 'sent' : 'received') + '">' +
-            '<p>' + msg.content + '</p><span class="message-time">' + time + '</span></div>';
+            deleteAction + body + '<span class="message-time">' + time + '</span></div>';
     }).join('');
 
     // Scroll to bottom
     container.scrollTop = container.scrollHeight;
+}
+
+function deleteMessage(messageId) {
+    var messages = getMessages();
+    var message = messages.find(function (item) { return item.id === messageId; });
+    if (!message || message.senderId !== currentUser.id) return;
+    if (!window.confirm('Delete this message?')) return;
+    var deletedIds = JSON.parse(localStorage.getItem('mentorconnect_deleted_messages') || '[]');
+    if (deletedIds.indexOf(messageId) === -1) deletedIds.push(messageId);
+    localStorage.setItem('mentorconnect_deleted_messages', JSON.stringify(deletedIds));
+    saveMessages(messages.filter(function (item) { return item.id !== messageId; }));
+    renderChatMessages();
+    renderConversationsList();
+    showToast('Message deleted', 'success');
 }
 
 function sendMessage(event) {

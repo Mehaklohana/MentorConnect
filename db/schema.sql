@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS users (
     experience TEXT,
     linkedin TEXT,
     github TEXT,
+    cv_data TEXT,
+    cv_file_name TEXT,
+    mentor_verification_status TEXT NOT NULL DEFAULT 'approved' CHECK (mentor_verification_status IN ('approved', 'pending', 'not_submitted')),
+    mentor_verification_requested_at TIMESTAMPTZ,
+    mentor_verified_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -47,9 +52,14 @@ CREATE TABLE IF NOT EXISTS messages (
     sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     receiver_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     content TEXT NOT NULL CHECK (length(trim(content)) > 0),
+    media_type TEXT,
+    media_url TEXT,
     read_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_type TEXT;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_url TEXT;
 
 CREATE TABLE IF NOT EXISTS sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -134,3 +144,10 @@ INSERT INTO communities (name, description, icon) VALUES
     ('Artificial Intelligence', 'Machine learning, deep learning, and AI applications', '🤖'),
     ('Product Management', 'Product strategy, roadmaps, and user research', '📋')
 ON CONFLICT (name) DO NOTHING;
+
+-- CV upload + mentor verification columns (migrations for existing databases)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cv_data TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cv_file_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mentor_verification_status TEXT NOT NULL DEFAULT 'approved' CHECK (mentor_verification_status IN ('approved', 'pending', 'not_submitted'));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mentor_verification_requested_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mentor_verified_at TIMESTAMPTZ;

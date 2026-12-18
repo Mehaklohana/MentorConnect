@@ -38,5 +38,45 @@
     "passwordHash": "hashed_pkqfh6",
     "createdAt": "2026-09-17T18:32:08.242Z",
     "seen": false
+  },
+  {
+    "id": "user_1797611286287_54imq3uyv",
+    "firstName": "Aisha",
+    "lastName": "Rao",
+    "email": "aisharao433@gmail.com",
+    "role": "student",
+    "passwordHash": "hashed_5sgrjz",
+    "createdAt": "2026-12-18T16:28:06.288Z",
+    "seen": false
+  },
+  {
+    "id": "user_1797613960561_26mcew7ea",
+    "firstName": "Mentor",
+    "lastName": "Connect",
+    "email": "mentor1@gmail.com",
+    "role": "student",
+    "passwordHash": "hashed_zh0a02",
+    "createdAt": "2026-12-18T17:12:40.562Z",
+    "seen": false
+  },
+  {
+    "id": "user_1797617771337_hu46hu49c",
+    "firstName": "Mehak",
+    "lastName": "Pagal",
+    "email": "k240562@nu.edu.pk",
+    "role": "student",
+    "passwordHash": "hashed_g82n41",
+    "createdAt": "2026-12-18T18:16:11.337Z",
+    "seen": false
+  },
+  {
+    "id": "user_1797618664795_0qpgbrvh2",
+    "firstName": "Xyz",
+    "lastName": "Xyz",
+    "email": "mehak@gmail.com",
+    "role": "student",
+    "passwordHash": "hashed_zh0a02",
+    "createdAt": "2026-12-18T18:31:04.795Z",
+    "seen": false
   }
 ]

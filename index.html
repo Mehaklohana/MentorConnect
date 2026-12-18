@@ -548,6 +548,26 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="form-group" id="setup-cv-group">
+                        <label for="setup-cv">CV / Resume (Required for Mentors)</label>
+                        <div class="cv-upload-section">
+                                <div class="cv-preview" id="cv-preview">
+                                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                        <polyline points="14 2 14 8 20 8"/>
+                                        <line x1="8" y1="13" x2="16" y2="13"/>
+                                        <line x1="8" y1="17" x2="16" y2="17"/>
+                                    </svg>
+                                </div>
+                                <div class="cv-upload-btn">
+                                    <label for="profile-cv" class="btn btn-outline btn-sm">Upload CV</label>
+                                    <input type="file" id="profile-cv" accept=".pdf,.doc,.docx,.txt,image/*" onchange="handleCvUpload(event)" hidden>
+                                    <p class="cv-hint">PDF, DOC, DOCX. Max 5MB</p>
+                                    <p class="cv-name" id="cv-file-name"></p>
+                                </div>
+                            </div>
+                        </div>
                     <div class="form-group">
                         <label for="setup-linkedin">LinkedIn Profile</label>
                         <input type="url" id="setup-linkedin" placeholder="https://linkedin.com/in/yourprofile">
@@ -573,13 +593,135 @@
                 <div class="verification-status-card">
                     <span id="mentor-verification-status" class="status-pill">Profile ready</span>
                     <p id="mentor-verification-message">Your profile is complete. Send it to the admin for verification.</p>
+                                </div>
+                <div class="verification-cv-status" id="mentor-cv-status-row" style="display:none;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                    </svg>
+                    <span id="mentor-cv-status" class="status-pill">CV uploaded</span>
                 </div>
                 <button id="mentor-verification-request" type="button" class="btn btn-primary btn-full" onclick="submitMentorVerification()">Send Verification Request</button>
+                <button id="mentor-verification-continue" type="button" class="btn btn-primary btn-full" onclick="showMentorDashboard()" hidden>Continue to Dashboard</button>
                 <div class="auth-footer">
                     <p><a href="#" onclick="handleLogout()">Sign out</a></p>
                 </div>
             </div>
         </div>
+    </div>
+
+
+    <!-- ========================================
+         PHASE 1: LINEAR-INSPIRED SAAS APP SHELL
+         ======================================== -->
+    <div id="saas-app-shell" class="saas-app-shell">
+        <div id="saas-sidebar-backdrop" class="saas-sidebar-backdrop" onclick="closeSaasMobileSidebar()"></div>
+
+        <!-- Linear-Inspired Left Sidebar -->
+        <aside id="saas-sidebar" class="saas-sidebar">
+            <div class="saas-sidebar-header">
+                <div class="saas-brand" onclick="goHome()">
+                    <div class="saas-brand-icon">
+                        <svg width="28" height="28" viewBox="0 0 60 60" fill="none">
+                            <circle cx="30" cy="30" r="28" stroke="url(#saas-grad)" stroke-width="3.5"/>
+                            <path d="M20 35L28 27L35 34L42 24" stroke="url(#saas-grad)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <circle cx="20" cy="35" r="3" fill="#2878C8"/>
+                            <circle cx="42" cy="24" r="3" fill="#0F7896"/>
+                            <defs>
+                                <linearGradient id="saas-grad" x1="0" y1="0" x2="60" y2="60">
+                                    <stop offset="0%" stop-color="#2878C8"/>
+                                    <stop offset="100%" stop-color="#102A43"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </div>
+                    <div class="saas-brand-info">
+                        <span class="saas-brand-title">MentorConnect</span>
+                        <span id="saas-workspace-badge" class="saas-workspace-badge">Student Space</span>
+                    </div>
+                </div>
+                <button type="button" class="saas-sidebar-close-btn" onclick="closeSaasMobileSidebar()" aria-label="Close menu">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Quick Action / Search -->
+            <div class="saas-sidebar-search">
+                <button type="button" class="saas-search-trigger" onclick="openSaasQuickSearch()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                    <span>Quick Search...</span>
+                    <kbd>⌘K</kbd>
+                </button>
+            </div>
+
+            <!-- Role-Specific Navigation Groups -->
+            <div class="saas-sidebar-nav" id="saas-sidebar-nav-container"></div>
+        </aside>
+
+        <!-- Top Navigation Bar -->
+        <header id="saas-topbar" class="saas-topbar">
+            <div class="saas-topbar-left">
+                <button type="button" class="saas-menu-toggle" onclick="toggleSaasMobileSidebar()" aria-label="Toggle navigation menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                </button>
+                <div class="saas-breadcrumb">
+                    <span class="saas-breadcrumb-app">MentorConnect</span>
+                    <span class="saas-breadcrumb-separator">/</span>
+                    <span class="saas-breadcrumb-current" id="saas-topbar-title">Dashboard</span>
+                </div>
+            </div>
+
+            <div class="saas-topbar-right">
+                <button type="button" class="notification-button saas-topbar-icon-btn" title="Notifications" aria-label="Notifications">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                    </svg>
+                    <span class="notification-badge" id="saas-topbar-note-badge" aria-hidden="true"></span>
+                </button>
+
+                <button type="button" class="saas-topbar-ai-btn" onclick="toggleAiPanel()" title="Mentor AI Assistant">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+                    <span>Mentor AI</span>
+                </button>
+
+                <div class="saas-topbar-profile" onclick="toggleSaasAccountMenu(event)" title="Account menu">
+                    <div class="saas-topbar-avatar" id="saas-topbar-avatar">
+                        <span id="saas-topbar-avatar-text">U</span>
+                    </div>
+
+                    <!-- Account Dropdown Popover -->
+                    <div id="saas-account-dropdown" class="saas-account-dropdown hidden" onclick="event.stopPropagation()">
+                        <div class="saas-account-dropdown-header">
+                            <div>
+                                <p style="font-size:13px; font-weight:600; color:var(--text-primary); margin:0 0 2px 0;" id="saas-account-name">User Name</p>
+                                <p class="saas-account-email" id="saas-account-email">user@example.com</p>
+                            </div>
+                            <span class="badge badge-neutral" id="saas-account-badge">Free Plan</span>
+                        </div>
+                        <div class="saas-account-dropdown-menu">
+                            <a href="#" class="saas-dropdown-item" onclick="event.preventDefault();closeSaasAccountMenu();navigateTo('profile-screen');">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                <span>Profile & Identity</span>
+                            </a>
+                            <a href="#" class="saas-dropdown-item" onclick="event.preventDefault();closeSaasAccountMenu();navigateTo('settings-screen');">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                                <span>Settings</span>
+                            </a>
+                            <a href="#" class="saas-dropdown-item" id="saas-dropdown-plans-link" onclick="event.preventDefault();closeSaasAccountMenu();navigateTo('plans-screen');">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                                <span>Plans & Billing</span>
+                            </a>
+                            <div class="saas-dropdown-divider"></div>
+                            <a href="#" class="saas-dropdown-item saas-dropdown-danger" onclick="event.preventDefault();closeSaasAccountMenu();handleLogout();">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                                <span>Sign Out</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
     </div>
 
     <!-- STUDENT DASHBOARD -->
@@ -630,51 +772,81 @@
         </nav>
         <main class="dashboard-main">
             <section id="student-home" class="dashboard-section active">
-                <div class="dashboard-welcome">
-                    <h1>Welcome back, <span id="dash-firstname-student">Student</span>!</h1>
-                    <p>Ready to learn something new today?</p>
+                <!-- Welcome Section -->
+                <div class="saas-welcome-hero">
+                    <div class="saas-welcome-main">
+                        <div class="saas-welcome-header">
+                            <h1>Welcome back, <span id="dash-firstname-student">Student</span>! 👋</h1>
+                            <span id="student-dash-date" class="badge badge-neutral saas-date-badge">Today</span>
+                        </div>
+                        <p class="saas-welcome-subtitle">Explore verified mentors, monitor your skill roadmap, and book personalized 1-on-1 sessions.</p>
+                    </div>
                 </div>
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background:rgba(74, 144, 217, 0.15);color:#4A90D9;">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
-                                <circle cx="9" cy="7" r="4"/>
+
+                <!-- 4 Statistics Widgets -->
+                <div class="stats-grid saas-stats-grid">
+                    <div class="stat-card saas-stat-card">
+                        <div class="stat-icon" style="background:#EFF6FF;color:#2878C8;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
                             </svg>
                         </div>
                         <div class="stat-info">
+                            <span class="stat-label">Connected Mentors</span>
                             <h3 id="stat-mentors">0</h3>
-                            <p>Connected Mentors</p>
+                            <span class="stat-trend text-secondary">Active network</span>
                         </div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background:rgba(74, 144, 217, 0.15);color:#4A90D9;">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                    <div class="stat-card saas-stat-card">
+                        <div class="stat-icon" style="background:#ECFDF5;color:#10B981;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><polyline points="9 16 11 18 15 14"/>
                             </svg>
                         </div>
                         <div class="stat-info">
-                            <h3 id="stat-sessions">0</h3>
-                            <p>Learning Sessions</p>
+                            <span class="stat-label">Upcoming Sessions</span>
+                            <h3 id="stat-upcoming-student">0</h3>
+                            <span class="stat-trend text-secondary">Confirmed & scheduled</span>
                         </div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background:rgba(74, 144, 217, 0.15);color:#4A90D9;">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <div class="stat-card saas-stat-card">
+                        <div class="stat-icon" style="background:#F5F3FF;color:#8B5CF6;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+                            </svg>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Completed Sessions</span>
+                            <h3 id="stat-completed-student">0</h3>
+                            <span class="stat-trend text-secondary">Learning history</span>
+                        </div>
+                    </div>
+                    <div class="stat-card saas-stat-card">
+                        <div class="stat-icon" style="background:#FFFBEB;color:#F59E0B;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                             </svg>
                         </div>
                         <div class="stat-info">
+                            <span class="stat-label">Skills Learning</span>
                             <h3 id="stat-skills">0</h3>
-                            <p>Skills Learning</p>
+                            <span class="stat-trend text-secondary">Target roadmap</span>
                         </div>
                     </div>
                 </div>
+
+                <!-- Next Upcoming Session Banner (if scheduled) -->
+                <div id="student-upcoming-preview" class="saas-upcoming-preview"></div>
+
+                <!-- Learning Focus: Skills & Interests -->
                 <div class="dashboard-content-grid">
-                    <div class="card">
+                    <div class="card saas-card">
                         <div class="card-header">
-                            <h3>Your Skills</h3>
-                            <button class="btn btn-outline btn-sm" onclick="openSkillsModal()">Manage</button>
+                            <div>
+                                <h3>Skills in Progress</h3>
+                                <p class="text-secondary" style="font-size:12px;margin:2px 0 0;">Technologies and capabilities you are building</p>
+                            </div>
+                            <button class="btn btn-outline btn-sm" onclick="openSkillsModal()">Manage Skills</button>
                         </div>
                         <div class="card-body">
                             <div id="student-skills-list" class="skills-tags">
@@ -682,10 +854,13 @@
                             </div>
                         </div>
                     </div>
-                    <div class="card">
+                    <div class="card saas-card">
                         <div class="card-header">
-                            <h3>Your Interests</h3>
-                            <button class="btn btn-outline btn-sm" onclick="openInterestsModal()">Manage</button>
+                            <div>
+                                <h3>Career Interests</h3>
+                                <p class="text-secondary" style="font-size:12px;margin:2px 0 0;">Industry domains and focus areas</p>
+                            </div>
+                            <button class="btn btn-outline btn-sm" onclick="openInterestsModal()">Manage Interests</button>
                         </div>
                         <div class="card-body">
                             <div id="student-interests-list" class="skills-tags">
@@ -694,18 +869,24 @@
                         </div>
                     </div>
                 </div>
-                <div class="card">
+
+                <!-- Recommended Mentors -->
+                <div class="card saas-card">
                     <div class="card-header">
-                        <h3>Recommended Mentors</h3>
+                        <div>
+                            <h3>Recommended Mentors for You</h3>
+                            <p class="text-secondary" style="font-size:13px;margin:2px 0 0;">Experienced professionals matching your skills and career interests</p>
+                        </div>
+                        <button class="btn btn-outline btn-sm" onclick="navigateTo('discover-screen')">View All Mentors →</button>
                     </div>
                     <div class="card-body">
                         <div id="recommended-mentors" class="mentors-grid">
-                            <p class="empty-state">Complete your profile to get mentor recommendations</p>
+                            <p class="empty-state">Complete your profile to get personalized mentor recommendations</p>
                         </div>
                     </div>
                 </div>
             </section>
-        </main>
+</main>
     </div>
 
     <!-- MENTOR DASHBOARD -->
@@ -754,52 +935,92 @@
         </nav>
         <main class="dashboard-main">
             <section id="mentor-home" class="dashboard-section active">
-                <div class="dashboard-welcome">
-                    <h1>Welcome back, <span id="dash-firstname-mentor">Mentor</span>!</h1>
-                    <p>Ready to make a difference today?</p>
+                <!-- Welcome Section -->
+                <div class="saas-welcome-hero">
+                    <div class="saas-welcome-main">
+                        <div class="saas-welcome-header">
+                            <h1>Welcome back, <span id="dash-firstname-mentor">Mentor</span>! 🚀</h1>
+                            <span id="mentor-dash-date" class="badge badge-neutral saas-date-badge">Today</span>
+                        </div>
+                        <p class="saas-welcome-subtitle">Here is your mentorship activity, scheduled student sessions, and booking requests for today.</p>
+                    </div>
+                    <div class="saas-welcome-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="navigateTo('mentor-availability-screen')">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            <span>Manage Availability</span>
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="navigateTo('incoming-requests-screen')">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                            <span>View Requests</span>
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="openSessionsScreen()">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                            <span>All Sessions</span>
+                        </button>
+                    </div>
                 </div>
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background:rgba(74, 144, 217, 0.15);color:#4A90D9;">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
-                                <circle cx="9" cy="7" r="4"/>
+
+                <!-- 4 Statistics Widgets -->
+                <div class="stats-grid saas-stats-grid">
+                    <div class="stat-card saas-stat-card">
+                        <div class="stat-icon" style="background:#EFF6FF;color:#2878C8;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
                             </svg>
                         </div>
                         <div class="stat-info">
+                            <span class="stat-label">Students Mentored</span>
                             <h3 id="stat-students">0</h3>
-                            <p>Students Mentored</p>
+                            <span class="stat-trend text-secondary">Total mentees</span>
                         </div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background:rgba(74, 144, 217, 0.15);color:#4A90D9;">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="4" width="18" height="18" rx="2"/>
-                                <path d="M16 2v4M8 2v4M3 10h18"/>
+                    <div class="stat-card saas-stat-card">
+                        <div class="stat-icon" style="background:#ECFDF5;color:#10B981;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
                             </svg>
                         </div>
                         <div class="stat-info">
+                            <span class="stat-label">Sessions This Month</span>
                             <h3 id="stat-sessions-mentor">0</h3>
-                            <p>Sessions This Month</p>
+                            <span class="stat-trend text-secondary">Active calendar</span>
                         </div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background:rgba(251, 191, 36, 0.18);color:#F59E0B;">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <div class="stat-card saas-stat-card">
+                        <div class="stat-icon" style="background:#FFFBEB;color:#F59E0B;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                             </svg>
                         </div>
                         <div class="stat-info">
+                            <span class="stat-label">Average Rating</span>
                             <h3 id="stat-rating">0.0</h3>
-                            <p>Average Rating</p>
+                            <span class="stat-trend text-secondary">Student satisfaction</span>
+                        </div>
+                    </div>
+                    <div class="stat-card saas-stat-card">
+                        <div class="stat-icon" style="background:#F5F3FF;color:#8B5CF6;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                            </svg>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Upcoming Sessions</span>
+                            <h3 id="stat-upcoming-mentor">0</h3>
+                            <span class="stat-trend text-secondary">Next on schedule</span>
                         </div>
                     </div>
                 </div>
+
+                <!-- Expertise and Interests -->
                 <div class="dashboard-content-grid">
-                    <div class="card">
+                    <div class="card saas-card">
                         <div class="card-header">
-                            <h3>Your Expertise</h3>
-                            <button class="btn btn-outline btn-sm" onclick="openSkillsModal()">Manage</button>
+                            <div>
+                                <h3>Mentoring Expertise</h3>
+                                <p class="text-secondary" style="font-size:12px;margin:2px 0 0;">Skills and domains you advise students on</p>
+                            </div>
+                            <button class="btn btn-outline btn-sm" onclick="openSkillsModal()">Manage Skills</button>
                         </div>
                         <div class="card-body">
                             <div id="mentor-skills-list" class="skills-tags">
@@ -807,10 +1028,13 @@
                             </div>
                         </div>
                     </div>
-                    <div class="card">
+                    <div class="card saas-card">
                         <div class="card-header">
-                            <h3>Your Interests</h3>
-                            <button class="btn btn-outline btn-sm" onclick="openInterestsModal()">Manage</button>
+                            <div>
+                                <h3>Focus & Interests</h3>
+                                <p class="text-secondary" style="font-size:12px;margin:2px 0 0;">Specializations and coaching preferences</p>
+                            </div>
+                            <button class="btn btn-outline btn-sm" onclick="openInterestsModal()">Manage Interests</button>
                         </div>
                         <div class="card-body">
                             <div id="mentor-interests-list" class="skills-tags">
@@ -819,10 +1043,15 @@
                         </div>
                     </div>
                 </div>
-                <div class="card">
+
+                <!-- Recent Student Requests -->
+                <div class="card saas-card">
                     <div class="card-header">
-                        <h3>Recent Student Requests <span id="student-requests-count" class="request-count-badge" style="display:none;">0</span></h3>
-                        <button class="btn btn-outline btn-sm" onclick="navigateTo('incoming-requests-screen')">View all</button>
+                        <div>
+                            <h3>Recent Student Requests <span id="student-requests-count" class="badge badge-warning" style="display:none;margin-left:8px;">0</span></h3>
+                            <p class="text-secondary" style="font-size:13px;margin:2px 0 0;">Pending connection inquiries and session bookings awaiting your response</p>
+                        </div>
+                        <button class="btn btn-outline btn-sm" onclick="navigateTo('incoming-requests-screen')">View All Requests →</button>
                     </div>
                     <div class="card-body">
                         <div id="student-requests" class="requests-list">
@@ -831,16 +1060,27 @@
                     </div>
                 </div>
             </section>
+
+            <!-- My Students Section -->
             <section id="mentor-students" class="dashboard-section">
-                <div class="dashboard-welcome">
-                    <h1>My Students</h1>
-                    <p>Students you are mentoring through MentorConnect.</p>
+                <div class="saas-welcome-hero" style="margin-bottom:20px;">
+                    <div class="saas-welcome-main">
+                        <h1>My Students 👥</h1>
+                        <p class="saas-welcome-subtitle">Students who have booked or completed mentorship sessions with you.</p>
+                    </div>
                 </div>
-                <div id="mentor-students-list" class="students-list">
-                    <p class="empty-state">No students yet.</p>
+                <div class="card saas-card">
+                    <div class="card-header">
+                        <h3>Mentees Directory</h3>
+                    </div>
+                    <div class="card-body">
+                        <div id="mentor-students-list" class="students-list">
+                            <p class="empty-state">No students yet. Accepted student bookings will appear here.</p>
+                        </div>
+                    </div>
                 </div>
             </section>
-        </main>
+</main>
     </div>
 
     <!-- PROFILE SCREEN -->
@@ -1037,10 +1277,10 @@
                             </div>
                             <div class="settings-item-info">
                                 <h4>Notifications</h4>
-                                <p>Manage notification preferences</p>
+                                <p>Manage notification sound alerts</p>
                             </div>
                             <label class="toggle-switch">
-                                <input type="checkbox" checked>
+                                <input type="checkbox" id="notifications-sound-toggle" checked onchange="toggleNotificationSound(this.checked)">
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>
@@ -1056,7 +1296,7 @@
                                 <p>Toggle dark theme</p>
                             </div>
                             <label class="toggle-switch">
-                                <input type="checkbox" id="dark-mode-toggle">
+                                <input type="checkbox" id="dark-mode-toggle" onchange="toggleDarkMode(this.checked)">
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>
@@ -1348,52 +1588,80 @@
             </div>
         </nav>
         <main class="dashboard-main">
-            <!-- Search Bar -->
-            <div class="discover-search-section">
-                <div class="discover-search-bar">
-                    <svg class="discover-search-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-                    <input type="text" id="discover-search-input" placeholder="Search by skill, domain, or keyword..." onkeydown="if(event.key==='Enter')performSearch()">
-                    <button class="btn btn-primary" onclick="performSearch()">Search</button>
+            <!-- Linear-inspired Discovery Header -->
+            <div class="discovery-header">
+                <div class="discovery-title-row">
+                    <div>
+                        <h1>Explore Mentors</h1>
+                        <p style="color:var(--text-secondary); margin:4px 0 0 0; font-size:14px;">Connect with verified industry leaders for 1:1 guidance, mock interviews, and career growth</p>
+                    </div>
+                    <span id="discovery-mentor-count" class="discovery-count-badge">Loading mentors...</span>
                 </div>
-                <div class="search-type-tabs">
-                    <button class="search-tab active" onclick="setSearchType('all')">All</button>
-                    <button class="search-tab" onclick="setSearchType('domain')">Domains</button>
-                    <button class="search-tab" onclick="setSearchType('skill')">Skills</button>
-                    <button class="search-tab" onclick="setSearchType('keyword')">Keywords</button>
+
+                <!-- Linear-style Filter & Search Bar -->
+                <div class="discovery-filter-bar">
+                    <div class="discovery-search-box">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                        <input type="text" id="discover-search-input" placeholder="Search by name, skill, company, or role..." oninput="handleDiscoveryFilterChange()" onkeydown="if(event.key==='Enter')performSearch()">
+                    </div>
+
+                    <div class="discovery-filter-group">
+                        <select id="discovery-domain-select" class="discovery-select" onchange="handleDiscoveryFilterChange()">
+                            <option value="">All Domains</option>
+                            <option value="engineering">Software Engineering</option>
+                            <option value="design">Product & UI/UX Design</option>
+                            <option value="data">Data Science & AI</option>
+                            <option value="product">Product Management</option>
+                            <option value="marketing">Marketing & Growth</option>
+                        </select>
+
+                        <select id="discovery-exp-select" class="discovery-select" onchange="handleDiscoveryFilterChange()">
+                            <option value="">All Experience</option>
+                            <option value="1-3">1-3 years</option>
+                            <option value="3-5">3-5 years</option>
+                            <option value="5-10">5-10 years</option>
+                            <option value="10+">10+ years</option>
+                        </select>
+
+                        <select id="discovery-rating-select" class="discovery-select" onchange="handleDiscoveryFilterChange()">
+                            <option value="0">All Ratings</option>
+                            <option value="4.5">4.5+ Stars</option>
+                            <option value="4.0">4.0+ Stars</option>
+                            <option value="3.5">3.5+ Stars</option>
+                        </select>
+
+                        <select id="discovery-sort-select" class="discovery-select" onchange="handleDiscoveryFilterChange()">
+                            <option value="rating">Highest Rated</option>
+                            <option value="experience">Most Experienced</option>
+                            <option value="sessions">Most Sessions</option>
+                            <option value="name">Name (A-Z)</option>
+                        </select>
+
+                        <div class="discovery-view-toggle">
+                            <button type="button" class="view-btn active" id="view-grid-btn" onclick="setDiscoveryView('grid')" title="Grid View">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                            </button>
+                            <button type="button" class="view-btn" id="view-list-btn" onclick="setDiscoveryView('list')" title="List View">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Domain Quick Filter Pills -->
+                <div class="discovery-domain-pills" id="discovery-domain-pills">
+                    <button class="domain-pill active" onclick="selectDomainPill(this, '')">All Mentors</button>
+                    <button class="domain-pill" onclick="selectDomainPill(this, 'Software')">Software Engineering</button>
+                    <button class="domain-pill" onclick="selectDomainPill(this, 'Design')">UI/UX & Product Design</button>
+                    <button class="domain-pill" onclick="selectDomainPill(this, 'Data')">Data & AI</button>
+                    <button class="domain-pill" onclick="selectDomainPill(this, 'Product')">Product Management</button>
+                    <button class="domain-pill" onclick="selectDomainPill(this, 'Cloud')">Cloud & DevOps</button>
                 </div>
             </div>
 
-            <!-- Recently Searched -->
-            <div class="card" id="recent-searches-card">
-                <div class="card-header"><h3>Recently Searched</h3></div>
-                <div class="card-body">
-                    <div id="recent-searches-list" class="recent-searches-tags">
-                        <span class="empty-state">No recent searches</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Popular Domains -->
-            <div class="card">
-                <div class="card-header">
-                    <h3>Popular Domains</h3>
-                    <button class="btn btn-outline btn-sm" onclick="navigateTo('popular-domains-screen')">View All</button>
-                </div>
-                <div class="card-body">
-                    <div id="popular-domains-grid" class="domains-grid">
-                        <!-- Populated by JS -->
-                    </div>
-                </div>
-            </div>
-
-            <!-- Recommended for You -->
-            <div class="card">
-                <div class="card-header"><h3>Recommended For You</h3></div>
-                <div class="card-body">
-                    <div id="discover-recommended-mentors" class="mentors-grid">
-                        <p class="empty-state">Complete your profile to get recommendations</p>
-                    </div>
-                </div>
+            <!-- Mentor Discovery Grid/List -->
+            <div id="discover-all-mentors" class="mentors-discovery-grid">
+                <!-- Dynamically populated by renderDiscoveryPage() -->
             </div>
         </main>
     </div>
@@ -1491,70 +1759,123 @@
     <!-- MENTOR PROFILE SCREEN (Detailed) -->
     <div id="mentor-detail-screen" class="screen">
         <div class="mentor-detail-container">
-            <button class="btn btn-outline btn-sm back-btn" onclick="goBack()">
+            <button class="btn btn-outline btn-sm back-btn" onclick="goBack()" style="margin-bottom:16px;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                Back
+                Back to Mentors
             </button>
-            <div class="mentor-detail-card">
-                <div class="mentor-detail-cover"></div>
-                <div class="mentor-detail-header">
-                    <div class="mentor-detail-avatar" id="mentor-detail-avatar">
-                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    </div>
-                    <div class="mentor-detail-info">
-                        <h2 id="mentor-detail-name">Mentor Name</h2>
-                        <p id="mentor-detail-title">Position at Company</p>
-                        <div class="mentor-detail-meta">
-                            <span class="mentor-rating" id="mentor-detail-rating">⭐ 0.0</span>
-                            <span class="mentor-sessions" id="mentor-detail-sessions">0 sessions</span>
+
+            <!-- Hero Section -->
+            <div class="mentor-profile-hero">
+                <div class="mentor-hero-banner"></div>
+                <div class="mentor-hero-content">
+                    <div class="mentor-hero-top">
+                        <div class="mentor-hero-avatar" id="mentor-detail-avatar">
+                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        </div>
+                        <div class="mentor-hero-actions">
+                            <button class="btn btn-outline btn-sm" id="save-mentor-btn" onclick="toggleSaveMentor()">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
+                                Save
+                            </button>
+                            <button class="btn btn-outline btn-sm" onclick="startChatWithCurrentMentor()">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 01-9 8.5 8.5 8.5 0 01-4.2-1.1L3 20l1.1-4.8A8.5 8.5 0 113 11.5"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>
+                                Message
+                            </button>
+                            <button class="btn btn-primary btn-sm" id="mentor-detail-book-btn" onclick="startBooking()">Book Session</button>
                         </div>
                     </div>
-                    <div class="mentor-detail-actions">
-                        <button class="btn btn-primary" id="mentor-detail-book-btn" onclick="startBooking()">Book Session</button>
-                        <button class="btn btn-outline" onclick="startChatWithCurrentMentor()">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M21 11.5a8.38 8.38 0 01-9 8.5 8.5 8.5 0 01-4.2-1.1L3 20l1.1-4.8A8.5 8.5 0 113 11.5"/>
-                                <path d="M8 12h.01M12 12h.01M16 12h.01"/>
-                            </svg>
-                            Start Chatting
-                        </button>
-                        <button class="btn btn-outline" id="save-mentor-btn" onclick="toggleSaveMentor()">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
-                            Save
-                        </button>
+
+                    <div class="mentor-hero-info">
+                        <h1 id="mentor-detail-name">Mentor Name</h1>
+                        <p class="mentor-hero-title" id="mentor-detail-title">Position at Company</p>
+                        <div class="mentor-hero-metrics">
+                            <div class="metric-pill">
+                                <span style="color:#F59E0B;">★</span>
+                                <strong id="mentor-detail-rating">0.0</strong>
+                                <span>Rating</span>
+                            </div>
+                            <div class="metric-pill">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                <strong id="mentor-detail-sessions">0</strong>
+                                <span>Sessions Conducted</span>
+                            </div>
+                            <div class="metric-pill">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                <span>Response Time:</span>
+                                <strong>&lt; 24 hrs</strong>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
-            <div class="mentor-detail-body">
-                <div class="card">
-                    <div class="card-header"><h3>About</h3></div>
-                    <div class="card-body"><p id="mentor-detail-bio">No bio available</p></div>
-                </div>
-                <div class="card">
-                    <div class="card-header"><h3>Expertise</h3></div>
-                    <div class="card-body"><div id="mentor-detail-skills" class="skills-tags"></div></div>
-                </div>
-                <div class="card">
-                    <div class="card-header"><h3>Experience</h3></div>
-                    <div class="card-body">
-                        <div class="detail-row"><span class="detail-label">Company</span><span class="detail-value" id="mentor-detail-company">-</span></div>
-                        <div class="detail-row"><span class="detail-label">Position</span><span class="detail-value" id="mentor-detail-position">-</span></div>
-                        <div class="detail-row"><span class="detail-label">Experience</span><span class="detail-value" id="mentor-detail-experience">-</span></div>
+
+            <!-- Detailed Grid Layout -->
+            <div class="mentor-profile-layout">
+                <!-- Main Column -->
+                <div class="mentor-profile-main">
+                    <div class="card" style="margin-bottom:20px;">
+                        <div class="card-header"><h3>About the Mentor</h3></div>
+                        <div class="card-body"><p id="mentor-detail-bio" style="line-height:1.6; color:var(--text-secondary); margin:0;">No bio available</p></div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:20px;">
+                        <div class="card-header"><h3>Areas of Expertise</h3></div>
+                        <div class="card-body"><div id="mentor-detail-skills" class="skills-tags"></div></div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:20px;">
+                        <div class="card-header"><h3>Professional Background</h3></div>
+                        <div class="card-body">
+                            <div class="detail-row"><span class="detail-label">Current Company</span><span class="detail-value" id="mentor-detail-company">-</span></div>
+                            <div class="detail-row"><span class="detail-label">Current Role</span><span class="detail-value" id="mentor-detail-position">-</span></div>
+                            <div class="detail-row"><span class="detail-label">Industry Experience</span><span class="detail-value" id="mentor-detail-experience">-</span></div>
+                        </div>
+                    </div>
+
+                    <div class="card mentor-reviews-card">
+                        <div class="card-header">
+                            <h3>Verified Student Reviews</h3>
+                            <button type="button" class="btn btn-outline btn-sm" id="mentor-reviews-toggle" onclick="toggleMentorReviews()">See reviews</button>
+                        </div>
+                        <div class="card-body" id="mentor-reviews" hidden></div>
                     </div>
                 </div>
-                <div class="card">
-                    <div class="card-header"><h3>Contact</h3></div>
-                    <div class="card-body">
-                        <div class="detail-row"><span class="detail-label">LinkedIn</span><a href="#" class="detail-value link" id="mentor-detail-linkedin" target="_blank">-</a></div>
-                        <div class="detail-row"><span class="detail-label">GitHub</span><a href="#" class="detail-value link" id="mentor-detail-github" target="_blank">-</a></div>
+
+                <!-- Sidebar Column -->
+                <div class="mentor-profile-sidebar">
+                    <div class="card" style="margin-bottom:20px;">
+                        <div class="card-header"><h3>Session Formats</h3></div>
+                        <div class="card-body" style="font-size:13px; color:var(--text-secondary); display:flex; flex-direction:column; gap:10px;">
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span style="color:var(--primary); font-size:16px;">📹</span>
+                                <span><strong>1:1 Video Mentorship</strong> (30-60 min)</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span style="color:var(--secondary); font-size:16px;">📑</span>
+                                <span><strong>Resume & Portfolio Review</strong></span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span style="color:var(--accent); font-size:16px;">🎯</span>
+                                <span><strong>Career Roadmap & Mock Interviews</strong></span>
+                            </div>
+                        </div>
                     </div>
-                </div>
-                <div class="card mentor-reviews-card">
-                    <div class="card-header">
-                        <h3>Reviews</h3>
-                        <button type="button" class="btn btn-outline btn-sm" id="mentor-reviews-toggle" onclick="toggleMentorReviews()">See reviews</button>
+
+                    <div class="card" style="margin-bottom:20px;">
+                        <div class="card-header"><h3>Connect on Social</h3></div>
+                        <div class="card-body">
+                            <div class="detail-row"><span class="detail-label">LinkedIn</span><a href="#" class="detail-value link" id="mentor-detail-linkedin" target="_blank">-</a></div>
+                            <div class="detail-row"><span class="detail-label">GitHub / Portfolio</span><a href="#" class="detail-value link" id="mentor-detail-github" target="_blank">-</a></div>
+                        </div>
                     </div>
-                    <div class="card-body" id="mentor-reviews" hidden></div>
+
+                    <div class="card" style="background:linear-gradient(135deg, rgba(16,42,67,0.04) 0%, rgba(40,120,200,0.06) 100%);">
+                        <div class="card-body" style="text-align:center; padding:20px;">
+                            <h4 style="margin:0 0 8px 0; color:var(--text-primary);">Ready to level up?</h4>
+                            <p style="font-size:12px; color:var(--text-secondary); margin:0 0 16px 0;">Send a connect request to schedule your next session.</p>
+                            <button class="btn btn-primary btn-full btn-sm" onclick="startBooking()">Book Session</button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2203,10 +2524,34 @@
             <div class="chat-input-area">
                 <form onsubmit="sendMessage(event)" class="chat-input-form">
                     <input type="text" id="message-input" placeholder="Type a message..." autocomplete="off">
+                    <button type="button" class="chat-tool-btn" id="voice-record-btn" onclick="toggleVoiceRecording()" title="Record voice message" aria-label="Record voice message">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/></svg>
+                    </button>
+                    <span id="voice-recording-status" class="voice-recording-status" aria-live="polite"></span>
                     <button type="submit" class="btn btn-primary">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
                     </button>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- WEBRTC CALL PANEL -->
+    <div id="call-panel" class="call-panel" aria-hidden="true">
+        <div class="call-panel-card">
+            <div class="call-panel-header">
+                <div><span id="call-type-label">Video call</span><h2 id="call-partner-label">Connecting...</h2></div>
+                <button type="button" class="call-close-btn" onclick="endChatCall()" aria-label="End call" title="End call">×</button>
+            </div>
+            <div class="call-video-stage">
+                <video id="remote-call-video" autoplay playsinline></video>
+                <video id="local-call-video" autoplay muted playsinline></video>
+                <div id="call-audio-placeholder" class="call-audio-placeholder">Waiting for connection...</div>
+            </div>
+            <div class="call-panel-actions">
+                <button type="button" class="chat-call-btn" onclick="toggleCallMute()" id="call-mute-btn">Mute</button>
+                <button type="button" class="chat-call-btn" onclick="toggleCallCamera()" id="call-camera-btn">Camera</button>
+                <button type="button" class="chat-call-btn call-end-btn" onclick="endChatCall()">End call</button>
             </div>
         </div>
     </div>
@@ -2301,53 +2646,136 @@
     </div>
 
     <div id="booking-screen" class="screen discover-screen">
-        <nav class="dashboard-nav">
-            <div class="nav-brand"><span>MentorConnect</span></div>
-            <div class="nav-links"></div>
-            <div class="nav-profile" onclick="navigateTo('profile-screen')"><span>Account</span></div>
-        </nav>
         <main class="dashboard-main">
-            <div class="dashboard-welcome">
-                <h1>Book a Session</h1>
-                <p id="booking-mentor-name">Select a date and time</p>
-            </div>
-            <div class="card">
-                <div class="card-header"><h3>Date & Time</h3></div>
-                <div class="card-body">
-                    <div class="form-group">
-                        <label>Date</label>
-                        <input type="date" id="booking-date" onchange="renderBookingSlots()">
+            <div class="calendly-container">
+                <button class="btn btn-outline btn-sm" onclick="goBack()" style="margin-bottom:16px;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                    Back to Mentor
+                </button>
+
+                <div class="calendly-split-card">
+                    <!-- Left Panel: Mentor & Session Information -->
+                    <div class="calendly-left-panel">
+                        <div>
+                            <div class="calendly-mentor-header">
+                                <div class="calendly-mentor-avatar" id="calendly-mentor-avatar">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                </div>
+                                <div>
+                                    <h4 class="calendly-mentor-name" id="booking-mentor-name">Select a Mentor</h4>
+                                    <p class="calendly-mentor-role" id="calendly-mentor-title">Senior Mentor</p>
+                                </div>
+                            </div>
+
+                            <h2 class="calendly-session-title">1:1 Mentorship Session</h2>
+
+                            <div class="calendly-meta-list">
+                                <div class="calendly-meta-item">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                    <span><strong>45 mins</strong> · Video or Audio</span>
+                                </div>
+                                <div class="calendly-meta-item">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+                                    <span>Web conferencing details provided upon confirmation</span>
+                                </div>
+                                <div class="calendly-meta-item">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                                    <span id="calendly-timezone-label">Local Time Zone</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="calendly-selected-summary">
+                            <div class="calendly-summary-label">Selected Slot</div>
+                            <div class="calendly-summary-value" id="calendly-summary-text">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                <span>Select a date and time</span>
+                            </div>
+                        </div>
                     </div>
-                    <div id="booking-slots" class="slot-grid"></div>
-                    <div class="form-group" style="margin-top:16px;">
-                        <label for="booking-call-type">Call type</label>
-                        <select id="booking-call-type">
-                            <option value="video">Video call</option>
-                            <option value="audio">Audio call</option>
-                        </select>
+
+                    <!-- Right Panel: Interactive Calendar & Slot Picker -->
+                    <div class="calendly-right-panel">
+                        <div class="calendly-panel-header">
+                            <h2>Select a Date & Time</h2>
+                            <p>Choose an available slot for your upcoming mentorship discussion</p>
+                        </div>
+
+                        <div class="calendly-calendar-slot-view">
+                            <!-- Interactive Month Calendar -->
+                            <div class="calendly-calendar-widget">
+                                <div class="calendly-month-nav">
+                                    <span class="calendly-month-label" id="calendly-month-label">December 2026</span>
+                                    <div class="calendly-nav-btns">
+                                        <button type="button" class="cal-nav-btn" onclick="changeCalendlyMonth(-1)" title="Previous Month">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+                                        </button>
+                                        <button type="button" class="cal-nav-btn" onclick="changeCalendlyMonth(1)" title="Next Month">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="calendly-calendar-grid" id="calendly-calendar-grid">
+                                    <!-- Rendered dynamically by renderCalendlyCalendar() -->
+                                </div>
+                            </div>
+
+                            <!-- Slots Column -->
+                            <div class="calendly-slots-column">
+                                <h4 class="calendly-slots-title" id="calendly-slots-heading">Available Slots</h4>
+                                <div class="calendly-slots-list" id="booking-slots">
+                                    <!-- Populated by renderBookingSlots() -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Booking Details Form -->
+                        <div class="calendly-booking-form">
+                            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
+                                <div class="form-group" style="margin:0;">
+                                    <label for="booking-call-type" style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:6px; display:block;">Call Type</label>
+                                    <select id="booking-call-type" class="discovery-select" style="width:100%;">
+                                        <option value="video">📹 Video Call</option>
+                                        <option value="audio">🎧 Audio Call</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin:0;">
+                                    <label for="booking-topic" style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:6px; display:block;">Discussion Topic</label>
+                                    <input type="text" id="booking-topic" placeholder="e.g. Portfolio Review & Tech Q&A" style="width:100%; padding:8px 12px; border:1px solid var(--border); border-radius:var(--radius-md); font-size:14px; outline:none;">
+                                </div>
+                            </div>
+
+                            <!-- Hidden backing input for date compatibility -->
+                            <input type="date" id="booking-date" style="display:none;" onchange="renderBookingSlots()">
+
+                            <div style="display:flex; justify-content:flex-end; gap:12px; margin-top:8px;">
+                                <button type="button" class="btn btn-outline btn-sm" onclick="goBack()">Cancel</button>
+                                <button type="button" class="btn btn-primary" id="calendly-confirm-btn" onclick="confirmBookingDraft()">Continue to Confirmation</button>
+                            </div>
+                        </div>
                     </div>
-                    <div class="form-group" style="margin-top:16px;">
-                        <label>Topic</label>
-                        <input type="text" id="booking-topic" placeholder="e.g. Career transition to UI/UX">
-                    </div>
-                    <button class="btn btn-primary" onclick="confirmBookingDraft()">Continue</button>
                 </div>
             </div>
         </main>
     </div>
 
     <div id="booking-confirm-screen" class="screen discover-screen">
-        <nav class="dashboard-nav">
-            <div class="nav-brand"><span>MentorConnect</span></div>
-            <div class="nav-links"></div>
-            <div class="nav-profile" onclick="navigateTo('profile-screen')"><span>Account</span></div>
-        </nav>
         <main class="dashboard-main">
-            <div class="card confirm-card">
-                <div class="card-header"><h3>Booking Confirmation</h3></div>
-                <div class="card-body" id="booking-confirm-body"></div>
-                <div class="card-body">
-                    <button class="btn btn-primary btn-full" onclick="submitBooking()">Send Booking Request</button>
+            <div style="max-width:560px; margin:40px auto;">
+                <div class="card" style="border-radius:var(--radius-xl); box-shadow:var(--shadow-md); padding:8px;">
+                    <div class="card-header" style="border-bottom:none; padding-bottom:0; text-align:center; display:block;">
+                        <div style="width:54px; height:54px; border-radius:var(--radius-full); background:rgba(40,120,200,0.12); color:var(--secondary); display:flex; align-items:center; justify-content:center; margin:0 auto 16px;">
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        </div>
+                        <h2 style="font-size:22px; font-weight:700; color:var(--text-primary); margin:0 0 6px 0;">Confirm Your Session</h2>
+                        <p style="font-size:14px; color:var(--text-secondary); margin:0;">Review your session details below before sending the request</p>
+                    </div>
+                    <div class="card-body" id="booking-confirm-body" style="padding:24px 28px;"></div>
+                    <div class="card-body" style="padding:0 28px 24px; display:flex; gap:12px;">
+                        <button type="button" class="btn btn-outline" style="flex:1;" onclick="navigateTo('booking-screen')">Modify</button>
+                        <button type="button" class="btn btn-primary" style="flex:2;" onclick="submitBooking()">Confirm & Send Request</button>
+                    </div>
                 </div>
             </div>
         </main>
@@ -2597,13 +3025,6 @@
         </div>
     </div>
 
-    <button type="button" id="ai-fab" class="ai-fab" onclick="toggleAiPanel()" title="Mentor AI" aria-label="Open Mentor AI">
-        <svg class="ai-fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
-            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H8l-4 2v-5.5A7.5 7.5 0 1 1 20 11.5Z" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M12 7.5v4M10 9.5h4" stroke-linecap="round"/>
-        </svg>
-        <span>Mentor AI</span>
-    </button>
     <div id="ai-panel" class="ai-panel">
         <div class="ai-panel-header">
             <div class="ai-header-main">
@@ -2629,7 +3050,9 @@
     </div>
 
     <script src="notifications.js"></script>
+    <script src="sync.js"></script>
     <script src="app.js"></script>
     <script src="platform.js"></script>
+    <script src="saas-shell.js"></script>
 </body>
 

@@ -155,29 +155,57 @@ function removeBuiltInDemoData() {
 
 function ensureAdminAccount() {
     var users = getUsers();
-    var admin = users.find(function (user) { return user.email === 'admin@mentorconnect.dev' && user.role === 'admin'; });
-    if (!admin) {
-        users.push({
+    var adminEmail = 'admin@mentorconnect.dev';
+    var adminCandidates = users.filter(function (user) { return user.role === 'admin'; });
+    var canonicalAdmin = adminCandidates.find(function (user) {
+        return String(user.email || '').toLowerCase() === adminEmail;
+    }) || adminCandidates[0];
+
+    if (!canonicalAdmin) {
+        canonicalAdmin = {
             id: 'system-admin',
             firstName: 'Admin',
             lastName: 'User',
-            email: 'admin@mentorconnect.dev',
+            email: adminEmail,
             password: hashPassword('admin123'),
             role: 'admin',
             bio: 'MentorConnect platform administrator.',
             emailVerified: true,
             createdAt: new Date().toISOString()
+        };
+    } else {
+        canonicalAdmin = Object.assign({}, canonicalAdmin, {
+            firstName: 'Admin',
+            lastName: 'User',
+            email: adminEmail,
+            role: 'admin',
+            bio: canonicalAdmin.bio || 'MentorConnect platform administrator.',
+            emailVerified: true,
+            password: canonicalAdmin.password || hashPassword('admin123')
         });
-        saveUsers(users);
-        return;
     }
+
+    var filteredUsers = users.filter(function (user) {
+        var email = String(user.email || '').toLowerCase();
+        var fullName = ((user.firstName || '') + ' ' + (user.lastName || '')).trim().toLowerCase();
+        var isJonAkr = email === 'jon@gmail.com' || fullName === 'jon akr';
+        var isDuplicateAdmin = user.role === 'admin' && user.id !== canonicalAdmin.id;
+        return !isJonAkr && !isDuplicateAdmin;
+    });
+
+    var canonicalIndex = filteredUsers.findIndex(function (user) { return user.id === canonicalAdmin.id; });
+    if (canonicalIndex === -1) filteredUsers.push(canonicalAdmin);
+    else filteredUsers[canonicalIndex] = canonicalAdmin;
+
+    saveUsers(filteredUsers);
+
     // Migration: very old seeds stored the literal placeholder 'hashed_3k8m2p1',
     // which no hash produced by hashPassword() can ever equal — so the documented
     // admin123 password could never log in. Only a real user-changed password
     // would store a different value; repair ONLY the known-broken placeholder.
-    if (admin.password === 'hashed_3k8m2p1') {
-        admin.password = hashPassword('admin123');
-        saveUsers(users);
+    if (canonicalAdmin.password === 'hashed_3k8m2p1') {
+        canonicalAdmin.password = hashPassword('admin123');
+        saveUsers(filteredUsers);
         if (typeof resetFailedAttempts === 'function') resetFailedAttempts('admin@mentorconnect.dev');
     }
 }
@@ -799,10 +827,14 @@ function sessionCardHtml(session) {
             '<button class="btn btn-outline btn-sm" onclick="rejectBooking(\'' + session.id + '\')">Reject</button>';
     }
     if (session.status === 'confirmed') {
+        var callLabel = session.callType === 'audio' ? '🎧 Join Audio Call' : '📹 Join Video Call';
+        if (other) {
+            actions += '<button class="btn btn-primary btn-sm" onclick="startSessionCall(\'' + other.id + '\',\'' + (session.callType === 'audio' ? 'audio' : 'video') + '\')">' + callLabel + '</button>';
+        }
         actions += '<button class="btn btn-outline btn-sm" onclick="rescheduleSession(\'' + session.id + '\')">Reschedule</button>' +
             '<button class="btn btn-outline btn-sm" onclick="cancelSession(\'' + session.id + '\')">Cancel</button>';
         if (currentUser.role === 'mentor') {
-            actions += '<button class="btn btn-primary btn-sm" onclick="completeSession(\'' + session.id + '\')">Mark completed</button>';
+            actions += '<button class="btn btn-outline btn-sm" onclick="completeSession(\'' + session.id + '\')">Mark completed</button>';
         }
     }
     if (currentUser.role === 'student' && session.status === 'completed' && !session.reviewed) {
@@ -854,19 +886,145 @@ function canBookSession() {
     return true;
 }
 
+var calendlyCurrentDate = new Date();
+var calendlySelectedYear = calendlyCurrentDate.getFullYear();
+var calendlySelectedMonth = calendlyCurrentDate.getMonth();
+
+function changeCalendlyMonth(delta) {
+    calendlySelectedMonth += delta;
+    if (calendlySelectedMonth > 11) {
+        calendlySelectedMonth = 0;
+        calendlySelectedYear++;
+    } else if (calendlySelectedMonth < 0) {
+        calendlySelectedMonth = 11;
+        calendlySelectedYear--;
+    }
+    renderCalendlyCalendar();
+}
+
 function renderBookingScreen() {
     if (!bookingDraft) return;
     var mentor = userById(bookingDraft.mentorId);
-    document.getElementById('booking-mentor-name').textContent = mentor
-        ? 'Book with ' + mentor.firstName + ' ' + mentor.lastName
-        : 'Select a date and time';
+    
+    // Update left panel
+    var nameEl = document.getElementById('booking-mentor-name');
+    var titleEl = document.getElementById('calendly-mentor-title');
+    var avatarEl = document.getElementById('calendly-mentor-avatar');
+    var tzEl = document.getElementById('calendly-timezone-label');
+
+    if (nameEl && mentor) nameEl.textContent = mentor.firstName + ' ' + mentor.lastName;
+    if (titleEl && mentor) titleEl.textContent = (mentor.position || 'Mentor') + (mentor.company ? ' at ' + mentor.company : '');
+    if (avatarEl && mentor) {
+        if (mentor.photo) {
+            avatarEl.innerHTML = '<img src="' + mentor.photo + '" alt="' + mentor.firstName + '">';
+        } else {
+            avatarEl.innerHTML = '<span style="font-weight:700; color:var(--primary); font-size:18px;">' + (mentor.firstName ? mentor.firstName[0] : 'M') + '</span>';
+        }
+    }
+    if (tzEl) {
+        try {
+            tzEl.textContent = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local Time';
+        } catch(e) {
+            tzEl.textContent = 'Local Time';
+        }
+    }
+
     var dateInput = document.getElementById('booking-date');
     if (!dateInput.value) {
         var d = new Date();
-        d.setDate(d.getDate() + 2);
+        d.setDate(d.getDate() + 1);
+        // If Sunday or Saturday, pick Monday
+        if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+        if (d.getDay() === 6) d.setDate(d.getDate() + 2);
         dateInput.value = d.toISOString().slice(0, 10);
+        calendlySelectedYear = d.getFullYear();
+        calendlySelectedMonth = d.getMonth();
     }
+
+    renderCalendlyCalendar();
     renderBookingSlots();
+    updateCalendlySummary();
+}
+
+function renderCalendlyCalendar() {
+    var grid = document.getElementById('calendly-calendar-grid');
+    var monthLabel = document.getElementById('calendly-month-label');
+    if (!grid) return;
+
+    var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    if (monthLabel) {
+        monthLabel.textContent = monthNames[calendlySelectedMonth] + ' ' + calendlySelectedYear;
+    }
+
+    var selectedDate = document.getElementById('booking-date').value;
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    // Days header
+    var html = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(function(d) {
+        return '<div class="cal-day-header">' + d + '</div>';
+    }).join('');
+
+    // First day of month (convert Sunday=0 to Monday=0 index)
+    var firstDay = new Date(calendlySelectedYear, calendlySelectedMonth, 1).getDay();
+    var startingDay = firstDay === 0 ? 6 : firstDay - 1; // 0=Mon ... 6=Sun
+    var daysInMonth = new Date(calendlySelectedYear, calendlySelectedMonth + 1, 0).getDate();
+
+    // Leading empty slots
+    for (var i = 0; i < startingDay; i++) {
+        html += '<div class="cal-day-cell disabled" style="opacity:0;"></div>';
+    }
+
+    // Days in current month
+    for (var day = 1; day <= daysInMonth; day++) {
+        var dayDate = new Date(calendlySelectedYear, calendlySelectedMonth, day);
+        var isoDate = dayDate.toISOString().slice(0, 10);
+        var isPast = dayDate < today;
+        var dayOfWeek = dayDate.getDay();
+        var isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+        var isSelected = isoDate === selectedDate;
+
+        var classes = ['cal-day-cell'];
+        if (isPast || isWeekend) {
+            classes.push('disabled');
+        } else {
+            classes.push('available');
+        }
+        if (isSelected) {
+            classes.push('selected');
+        }
+
+        var onclickAttr = (!isPast && !isWeekend) ? ' onclick="selectCalendlyDate(\'' + isoDate + '\')"' : '';
+        html += '<button type="button" class="' + classes.join(' ') + '"' + onclickAttr + '>' + day + '</button>';
+    }
+
+    grid.innerHTML = html;
+}
+
+function selectCalendlyDate(isoDate) {
+    var dateInput = document.getElementById('booking-date');
+    if (dateInput) dateInput.value = isoDate;
+    selectedBookingSlot = null;
+    renderCalendlyCalendar();
+    renderBookingSlots();
+    updateCalendlySummary();
+}
+
+function updateCalendlySummary() {
+    var summaryEl = document.getElementById('calendly-summary-text');
+    if (!summaryEl) return;
+    var dateVal = document.getElementById('booking-date').value;
+    if (!dateVal) {
+        summaryEl.innerHTML = '<span>Select a date and time</span>';
+        return;
+    }
+    var d = new Date(dateVal + 'T12:00:00');
+    var dateFormatted = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    if (selectedBookingSlot) {
+        summaryEl.innerHTML = '<span style="color:var(--primary); font-weight:700;">📅 ' + dateFormatted + ' at ' + selectedBookingSlot + '</span>';
+    } else {
+        summaryEl.innerHTML = '<span>📅 ' + dateFormatted + ' (Pick a time slot)</span>';
+    }
 }
 
 function weekdayFromDate(iso) {
@@ -877,23 +1035,41 @@ function weekdayFromDate(iso) {
 function renderBookingSlots() {
     var date = document.getElementById('booking-date').value;
     var box = document.getElementById('booking-slots');
-    if (!bookingDraft || !date) return;
+    var heading = document.getElementById('calendly-slots-heading');
+    if (!bookingDraft || !date || !box) return;
+
     var day = weekdayFromDate(date);
-    var avail = getAvailabilityMap()[bookingDraft.mentorId] || {};
-    var slots = avail[day] || [];
+    if (heading) {
+        var d = new Date(date + 'T12:00:00');
+        heading.textContent = 'Slots for ' + d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    var availMap = getAvailabilityMap();
+    var mentorAvail = availMap[bookingDraft.mentorId];
+    var slots = mentorAvail
+        ? (mentorAvail[day] || [])
+        : ((day !== 'Sun' && day !== 'Sat') ? DEFAULT_SLOTS.slice() : []);
     if (day === 'Sun' || day === 'Sat' || !slots.length) {
-        box.innerHTML = '<p class="empty-state">No slots on this day. Try a weekday.</p>';
+        box.innerHTML = '<p class="empty-state" style="font-size:13px; text-align:center; padding:20px 0;">No slots available on this day. Please select a weekday.</p>';
+        updateCalendlySummary();
         return;
     }
+
     var taken = getSessions().filter(function (s) {
         return s.mentorId === bookingDraft.mentorId && s.date === date && (s.status === 'pending' || s.status === 'confirmed');
     }).map(function (s) { return s.time; });
+
     box.innerHTML = slots.map(function (slot) {
         var busy = taken.indexOf(slot) !== -1;
         var sel = selectedBookingSlot === slot;
-        return '<button type="button" class="slot-btn' + (sel ? ' selected' : '') + '" ' + (busy ? 'disabled' : '') +
-            ' onclick="selectedBookingSlot=\'' + slot + '\';renderBookingSlots()">' + slot + (busy ? ' booked' : '') + '</button>';
+        var classes = ['calendly-slot-pill'];
+        if (sel) classes.push('selected');
+        if (busy) classes.push('booked');
+        return '<button type="button" class="' + classes.join(' ') + '" ' + (busy ? 'disabled' : '') +
+            ' onclick="selectedBookingSlot=\'' + slot + '\';renderBookingSlots();updateCalendlySummary();">' + slot + (busy ? ' (Booked)' : '') + '</button>';
     }).join('');
+
+    updateCalendlySummary();
 }
 
 function confirmBookingDraft() {
@@ -901,26 +1077,50 @@ function confirmBookingDraft() {
     var callType = document.getElementById('booking-call-type').value;
     var topic = document.getElementById('booking-topic').value.trim();
     if (!selectedBookingSlot || !date) {
-        showToast('Select a date and time slot', 'error');
+        showToast('Please select both a date and an available time slot', 'error');
         return;
     }
     bookingDraft.date = date;
     bookingDraft.time = selectedBookingSlot;
     bookingDraft.callType = callType === 'audio' ? 'audio' : 'video';
-    bookingDraft.topic = topic || 'Mentorship session';
+    bookingDraft.topic = topic || '1:1 Mentorship Session';
     navigateTo('booking-confirm-screen');
+    renderBookingConfirm();
 }
 
 function renderBookingConfirm() {
     if (!bookingDraft) return;
     var mentor = userById(bookingDraft.mentorId);
-    document.getElementById('booking-confirm-body').innerHTML =
-        '<p><strong>Mentor:</strong> ' + (mentor ? mentor.firstName + ' ' + mentor.lastName : '') + '</p>' +
-        '<p><strong>Date:</strong> ' + bookingDraft.date + '</p>' +
-        '<p><strong>Time:</strong> ' + bookingDraft.time + '</p>' +
-        '<p><strong>Call type:</strong> ' + (bookingDraft.callType === 'audio' ? 'Audio call' : 'Video call') + '</p>' +
-        '<p><strong>Topic:</strong> ' + bookingDraft.topic + '</p>' +
-        '<p>The mentor will accept or reject this request.</p>';
+    var d = new Date(bookingDraft.date + 'T12:00:00');
+    var formattedDate = d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    
+    var container = document.getElementById('booking-confirm-body');
+    if (!container) return;
+
+    container.innerHTML =
+        '<div style="background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius-lg); padding:20px; margin-bottom:16px;">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border);">' +
+                '<span style="font-size:13px; color:var(--text-secondary);">Mentor</span>' +
+                '<strong style="font-size:14px; color:var(--text-primary);">' + (mentor ? mentor.firstName + ' ' + mentor.lastName : 'Mentor') + '</strong>' +
+            '</div>' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border);">' +
+                '<span style="font-size:13px; color:var(--text-secondary);">Date</span>' +
+                '<strong style="font-size:14px; color:var(--text-primary);">' + formattedDate + '</strong>' +
+            '</div>' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border);">' +
+                '<span style="font-size:13px; color:var(--text-secondary);">Time Slot</span>' +
+                '<strong style="font-size:14px; color:var(--primary);">' + bookingDraft.time + '</strong>' +
+            '</div>' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border);">' +
+                '<span style="font-size:13px; color:var(--text-secondary);">Format</span>' +
+                '<strong style="font-size:14px; color:var(--text-primary);">' + (bookingDraft.callType === 'audio' ? '🎧 Audio Call' : '📹 Video Call') + ' (45 min)</strong>' +
+            '</div>' +
+            '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+                '<span style="font-size:13px; color:var(--text-secondary);">Topic</span>' +
+                '<strong style="font-size:14px; color:var(--text-primary);">' + bookingDraft.topic + '</strong>' +
+            '</div>' +
+        '</div>' +
+        '<p style="font-size:12px; color:var(--text-secondary); text-align:center; margin:0;">Once sent, the mentor receives your request and can confirm or reschedule.</p>';
 }
 
 function submitBooking() {
@@ -950,7 +1150,7 @@ function submitBooking() {
         openSessionsScreen();
         return;
     }
-    sessions.push({
+    var newSession = {
         id: generateId(),
         studentId: currentUser.id,
         mentorId: bookingDraft.mentorId,
@@ -961,8 +1161,10 @@ function submitBooking() {
         status: 'pending',
         reviewed: false,
         createdAt: new Date().toISOString()
-    });
+    };
+    sessions.push(newSession);
     saveSessions(sessions);
+    if (typeof syncPushSession === 'function') syncPushSession(newSession);
     ucPushNotification([bookingDraft.mentorId], 'session-request', 'New session request',
         (currentUser ? currentUser.firstName + ' ' + currentUser.lastName : 'A student') + ' requested ' +
         (bookingDraft.topic || 'a mentorship session') + ' on ' + bookingDraft.date + ' at ' + bookingDraft.time + '.');
@@ -1034,6 +1236,7 @@ function updateSession(id, patch) {
     if (i === -1) return;
     Object.assign(sessions[i], patch);
     saveSessions(sessions);
+    if (typeof syncPushSession === 'function') syncPushSession(sessions[i]);
     ucSessionStatusHook(sessions[i], patch.status);
 }
 
@@ -1105,16 +1308,28 @@ function renderAvailability() {
 
 function renderAvailabilityDraft() {
     if (!currentUser || !availabilityDraft) return;
-    var html = WEEKDAYS.map(function (day) {
-        var on = (availabilityDraft[day] || []).map(function (slot) {
-            return '<label class="slot-check"><input type="checkbox" checked onchange="toggleAvailSlotDraft(\'' + day + '\',\'' + slot + '\')"> ' + slot + '</label>';
-        }).join('');
-        var off = DEFAULT_SLOTS.filter(function (s) { return (availabilityDraft[day] || []).indexOf(s) === -1; }).map(function (slot) {
-            return '<label class="slot-check"><input type="checkbox" onchange="toggleAvailSlotDraft(\'' + day + '\',\'' + slot + '\')"> ' + slot + '</label>';
-        }).join('');
-        return '<div class="avail-day"><h4>' + day + '</h4><div class="slot-grid">' + on + off + '</div></div>';
-    }).join('');
-    document.getElementById('availability-editor').innerHTML = html;
+    var html = '<div class="availability-schedule-card">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; padding-bottom:14px; border-bottom:1px solid var(--border);">' +
+            '<div>' +
+                '<h3 style="margin:0 0 4px 0; font-size:16px; font-weight:700; color:var(--text-primary);">Weekly Recurring Schedule</h3>' +
+                '<p style="margin:0; font-size:13px; color:var(--text-secondary);">Toggle active slots when you are open to mentoring sessions. Students will see these on your Calendly booking page.</p>' +
+            '</div>' +
+        '</div>' +
+        WEEKDAYS.map(function (day) {
+            var activeSlots = availabilityDraft[day] || [];
+            var chips = DEFAULT_SLOTS.map(function (slot) {
+                var isActive = activeSlots.indexOf(slot) !== -1;
+                return '<button type="button" class="avail-chip' + (isActive ? ' active' : '') + '" onclick="toggleAvailSlotDraft(\'' + day + '\',\'' + slot + '\');renderAvailabilityDraft();">' +
+                    (isActive ? '✓ ' : '+ ') + slot + '</button>';
+            }).join('');
+            return '<div class="availability-day-row">' +
+                '<div class="availability-day-name">' + day + '</div>' +
+                '<div class="availability-slots-group">' + chips + '</div>' +
+            '</div>';
+        }).join('') +
+    '</div>';
+    var editor = document.getElementById('availability-editor');
+    if (editor) editor.innerHTML = html;
 }
 
 function toggleAvailSlotDraft(day, slot) {
@@ -1135,6 +1350,7 @@ function saveAvailabilityChanges() {
     var map = getAvailabilityMap();
     map[currentUser.id] = availabilityDraft;
     saveAvailabilityMap(map);
+    if (typeof syncPushAvailability === 'function') syncPushAvailability(currentUser.id, availabilityDraft);
     showToast('Availability saved. Students can book your updated slots.', 'success');
 }
 
@@ -2168,11 +2384,14 @@ function renderAdminDashboard() {
 
     var tabsEl = document.getElementById('admin-tabs');
     if (tabsEl) {
+        var users = getUsers();
+        var pendingCount = users.filter(function (u) { return u.role === 'mentor' && getMentorVerificationStatus(u) === 'pending'; }).length;
         var tabs = [
             { id: 'overview', label: 'Overview' },
+            { id: 'verification', label: 'Verification Queue' + (pendingCount > 0 ? ' (' + pendingCount + ')' : '') },
             { id: 'users', label: 'Users' },
-            { id: 'content', label: 'Content' },
-            { id: 'sessions', label: 'Sessions' }
+            { id: 'sessions', label: 'Sessions' },
+            { id: 'content', label: 'Content' }
         ];
         tabsEl.innerHTML = tabs.map(function (t) {
             return '<button class="tab-btn' + (adminTab === t.id ? ' active' : '') + '" onclick="showAdminSection(\'' + t.id + '\')">' + t.label + '</button>';
@@ -2181,7 +2400,8 @@ function renderAdminDashboard() {
 
     var box = document.getElementById('admin-content');
     if (!box) return;
-    if (adminTab === 'users') box.innerHTML = adminUsersHtml();
+    if (adminTab === 'verification') box.innerHTML = adminVerificationHtml();
+    else if (adminTab === 'users') box.innerHTML = adminUsersHtml();
     else if (adminTab === 'content') box.innerHTML = adminContentHtml();
     else if (adminTab === 'sessions') box.innerHTML = adminSessionsHtml();
     else box.innerHTML = adminOverviewHtml();
@@ -2243,7 +2463,7 @@ function adminSyncRegistrations() {
                     });
                 }
                 updateAdminNewUserBell();
-                if (adminTab === 'users') renderAdminDashboard();
+                if (adminTab === 'users' || adminTab === 'verification' || adminTab === 'overview') renderAdminDashboard();
             }
         }).catch(function () { /* API not running — local sign-ups still notify */ });
     } catch (error) { /* ignore */ }
@@ -2342,31 +2562,59 @@ function adminOverviewHtml() {
     var users = getUsers();
     var students = users.filter(function (u) { return u.role === 'student'; }).length;
     var mentors = users.filter(function (u) { return u.role === 'mentor'; }).length;
-    var admins = users.filter(function (u) { return u.role === 'admin'; }).length;
+    var verifiedMentors = users.filter(function (u) { return u.role === 'mentor' && getMentorVerificationStatus(u) === 'approved'; }).length;
+    var pendingMentors = users.filter(function (u) { return u.role === 'mentor' && getMentorVerificationStatus(u) === 'pending'; }).length;
+    var connections = typeof getConnections === 'function' ? getConnections() : [];
+    var activeConnections = connections.filter(function (c) { return c.status === 'connected'; }).length;
     var sessions = getSessions();
-    var posts = getPosts();
-    var communities = getCommunities();
     var completed = sessions.filter(function (s) { return s.status === 'completed'; }).length;
-    var pending = sessions.filter(function (s) { return s.status === 'pending'; }).length;
 
-    var userIcon = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-    var gradIcon = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>';
-    var calIcon = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
-    var chatIcon = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>';
+    var studentIcon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>';
+    var mentorIcon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+    var verifiedIcon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>';
+    var pendingIcon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+    var connectIcon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+    var sessionIcon = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><polyline points="9 16 11 18 15 14"/></svg>';
 
-    var html = '<div class="stats-grid">' +
-        adminStatCard(userIcon, users.length, 'Total Users', 'rgba(74, 144, 217, 0.15)', '#4A90D9') +
-        adminStatCard(gradIcon, students + ' / ' + mentors, 'Students / Mentors', 'rgba(52, 211, 153, 0.15)', '#10B981') +
-        adminStatCard(calIcon, sessions.length, 'Sessions Booked', 'rgba(251, 191, 36, 0.18)', '#F59E0B') +
-        adminStatCard(chatIcon, posts.length, 'Community Posts', 'rgba(244, 114, 182, 0.15)', '#EC4899') +
+    var html = '<div class="stats-grid saas-stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">' +
+        adminStatCard(studentIcon, students, 'Total Students', '#EFF6FF', '#2878C8') +
+        adminStatCard(mentorIcon, mentors, 'Total Mentors', '#F0FDF4', '#16A34A') +
+        adminStatCard(verifiedIcon, verifiedMentors, 'Verified Mentors', '#EFF6FF', '#1D4ED8') +
+        adminStatCard(pendingIcon, pendingMentors, 'Pending Verification', pendingMentors > 0 ? '#FEF2F2' : '#F8FAFC', pendingMentors > 0 ? '#DC2626' : '#64748B') +
+        adminStatCard(connectIcon, activeConnections, 'Active Connections', '#FAF5FF', '#9333EA') +
+        adminStatCard(sessionIcon, sessions.length, 'Total Sessions', '#FFFBEB', '#D97706') +
         '</div>';
 
-    html += '<div class="card" style="margin-top:20px;"><div class="card-header"><h3>Platform Snapshot</h3></div><div class="card-body">' +
-        '<div class="detail-row"><span class="detail-label">Administrators</span><span class="detail-value">' + admins + '</span></div>' +
-        '<div class="detail-row"><span class="detail-label">Communities</span><span class="detail-value">' + communities.length + '</span></div>' +
-        '<div class="detail-row"><span class="detail-label">Completed sessions</span><span class="detail-value">' + completed + '</span></div>' +
-        '<div class="detail-row"><span class="detail-label">Pending session requests</span><span class="detail-value">' + pending + '</span></div>' +
-        '</div></div>';
+    if (pendingMentors > 0) {
+        html += '<div class="saas-upcoming-card" style="margin-bottom:20px;background:#FFFBEB;border-color:#FCD34D;">' +
+            '<div class="saas-upcoming-info">' +
+                '<div class="saas-upcoming-avatar" style="background:#FEF3C7;color:#D97706;">' + pendingIcon + '</div>' +
+                '<div class="saas-upcoming-details">' +
+                    '<h4 style="color:#92400E;">' + pendingMentors + ' Mentor Verification Application' + (pendingMentors > 1 ? 's' : '') + ' Pending Review</h4>' +
+                    '<p style="color:#B45309;">New mentors have submitted CV credentials and are waiting for administrative approval.</p>' +
+                '</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-secondary btn-sm" onclick="showAdminSection(\'verification\')">Open Verification Queue →</button>' +
+        '</div>';
+    }
+
+    html += '<div class="card saas-card" style="margin-top:20px;"><div class="card-header"><div><h3>Recent User Registrations</h3><p class="text-secondary" style="font-size:12px;margin:2px 0 0;">Latest accounts registered on the platform</p></div><button class="btn btn-outline btn-sm" onclick="showAdminSection(\'users\')">Manage Users</button></div><div class="card-body">';
+    var recentUsers = users.slice(-5).reverse();
+    html += '<div class="saas-table-container"><table class="saas-table"><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Joined</th><th>Action</th></tr></thead><tbody>';
+    recentUsers.forEach(function (u) {
+        var statusBadge = u.role === 'mentor' ? 
+            (getMentorVerificationStatus(u) === 'approved' ? '<span class="badge badge-success">Verified</span>' : (getMentorVerificationStatus(u) === 'pending' ? '<span class="badge badge-warning">Pending Review</span>' : '<span class="badge badge-neutral">Not Submitted</span>')) :
+            '<span class="badge badge-info">Active</span>';
+        html += '<tr>' +
+            '<td><strong>' + adminEsc(u.firstName + ' ' + u.lastName) + '</strong><br><span class="text-secondary" style="font-size:12px;">' + adminEsc(u.email) + '</span></td>' +
+            '<td>' + adminRoleBadge(u.role) + '</td>' +
+            '<td>' + statusBadge + '</td>' +
+            '<td>' + (u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—') + '</td>' +
+            '<td><button class="btn btn-outline btn-sm" onclick="adminViewUser(\'' + u.id + '\')">View</button></td>' +
+            '</tr>';
+    });
+    html += '</tbody></table></div></div></div>';
+
     return html;
 }
 
@@ -2403,6 +2651,7 @@ function adminUsersHtml() {
     html += '</div></div></div>';
     
     html += adminUserModalHtml();
+    html += adminVerifyModalHtml();
     return html;
 }
 
@@ -2450,11 +2699,84 @@ function adminVerifyMentor(userId) {
         showToast('This mentor has not submitted a verification request.', 'error');
         return;
     }
+    
+    document.getElementById('admin-verify-user-id').value = mentor.id;
+    document.getElementById('admin-verify-name').textContent = mentor.firstName + ' ' + mentor.lastName;
+    document.getElementById('admin-verify-email').textContent = mentor.email;
+    document.getElementById('admin-verify-bio').textContent = mentor.bio || 'No bio provided';
+    document.getElementById('admin-verify-company').textContent = mentor.company || 'Not specified';
+    document.getElementById('admin-verify-position').textContent = mentor.position || 'Not specified';
+    document.getElementById('admin-verify-experience').textContent = mentor.experience || 'Not specified';
+    
+    var cvPreview = document.getElementById('admin-verify-cv-preview');
+    if (mentor.cvData) {
+        if (mentor.cvData.startsWith('data:image/')) {
+            cvPreview.innerHTML = '<img src="' + mentor.cvData + '" style="max-width:100%;max-height:400px;" alt="CV">';
+        } else if (mentor.cvData.startsWith('data:application/pdf')) {
+            cvPreview.innerHTML = '<iframe src="' + mentor.cvData + '" style="width:100%;height:400px;border:none;"></iframe>';
+        } else {
+            cvPreview.innerHTML = '<a href="' + mentor.cvData + '" download="' + (mentor.cvFileName || 'CV') + '" class="btn btn-primary btn-sm">Download CV</a>';
+        }
+    } else {
+        cvPreview.innerHTML = '<p class="empty-state">No CV uploaded</p>';
+    }
+    
+    document.getElementById('admin-verify-modal').classList.add('active');
+}
+
+function adminCloseVerifyModal() {
+    document.getElementById('admin-verify-modal').classList.remove('active');
+}
+
+function adminConfirmVerifyMentor() {
+    var userId = document.getElementById('admin-verify-user-id').value;
+    var users = getUsers();
+    var mentor = users.find(function (u) { return u.id === userId && u.role === 'mentor'; });
+    if (!mentor) return;
+    
     mentor.mentorVerificationStatus = 'approved';
     mentor.mentorVerifiedAt = new Date().toISOString();
     saveUsers(users);
+    
+    // Attempt API sync
+    try {
+        if (typeof fetch === 'function' && window.location.protocol !== 'file:') {
+            fetch('/api/users/' + userId + '/verify', {
+                method: 'PATCH',
+                headers: { 'Authorization': 'Bearer ' + getAuthToken(), 'Content-Type': 'application/json' }
+            }).catch(function(){});
+        }
+    } catch (e) {}
+
+    adminCloseVerifyModal();
     showToast(mentor.firstName + ' ' + mentor.lastName + ' is now verified.', 'success');
     renderAdminDashboard();
+}
+
+function adminVerifyModalHtml() {
+    return '<div id="admin-verify-modal" class="modal-overlay">' +
+        '<div class="modal-content modal-lg">' +
+        '<div class="modal-header">' +
+        '<h3>Verify Mentor Profile</h3>' +
+        '<button class="modal-close" onclick="adminCloseVerifyModal()">&times;</button>' +
+        '</div>' +
+        '<div class="modal-body">' +
+        '<input type="hidden" id="admin-verify-user-id">' +
+        '<div class="detail-row"><span class="detail-label">Name</span><span class="detail-value" id="admin-verify-name"></span></div>' +
+        '<div class="detail-row"><span class="detail-label">Email</span><span class="detail-value" id="admin-verify-email"></span></div>' +
+        '<div class="detail-row"><span class="detail-label">Company</span><span class="detail-value" id="admin-verify-company"></span></div>' +
+        '<div class="detail-row"><span class="detail-label">Position</span><span class="detail-value" id="admin-verify-position"></span></div>' +
+        '<div class="detail-row"><span class="detail-label">Experience</span><span class="detail-value" id="admin-verify-experience"></span></div>' +
+        '<div class="detail-row"><span class="detail-label">Bio</span><span class="detail-value" id="admin-verify-bio"></span></div>' +
+        '<div class="form-group" style="margin-top:20px;">' +
+        '<label>CV / Resume</label>' +
+        '<div id="admin-verify-cv-preview" style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:12px;text-align:center;"></div>' +
+        '</div>' +
+        '<div class="form-actions" style="margin-top:24px;">' +
+        '<button type="button" class="btn btn-outline" onclick="adminCloseVerifyModal()">Cancel</button>' +
+        '<button type="button" class="btn btn-primary" onclick="adminConfirmVerifyMentor()">Approve Mentor</button>' +
+        '</div>' +
+        '</div></div></div>';
 }
 
 function adminUserModalHtml() {
@@ -2529,6 +2851,107 @@ function adminShowAddUserForm() {
     document.getElementById('admin-user-form').reset();
     document.getElementById('admin-user-password').required = true;
     document.getElementById('admin-user-modal').classList.add('active');
+}
+
+function adminViewUser(userId) {
+    var users = getUsers();
+    var user = users.find(function(u) { return u.id === userId; });
+    if (!user) return;
+
+    if (user.isNewRegistration) {
+        user.isNewRegistration = false;
+        saveUsers(users);
+        if (typeof updateAdminNewUserBell === 'function') updateAdminNewUserBell();
+    }
+
+    var modal = document.getElementById('admin-view-user-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'admin-view-user-modal';
+        modal.className = 'modal-overlay';
+        modal.onclick = function(e) { if (e.target === modal) adminCloseViewUserModal(); };
+        modal.innerHTML =
+            '<div class="modal" style="max-width:560px; width:92%;">' +
+                '<div class="modal-header">' +
+                    '<h3 id="admin-view-user-title">User Details</h3>' +
+                    '<button type="button" class="modal-close" onclick="adminCloseViewUserModal()">&times;</button>' +
+                '</div>' +
+                '<div class="modal-body" id="admin-view-user-body" style="padding:20px 24px;"></div>' +
+                '<div style="padding:0 24px 20px; display:flex; justify-content:flex-end; gap:10px;">' +
+                    '<button type="button" class="btn btn-outline btn-sm" onclick="adminCloseViewUserModal()">Close</button>' +
+                '</div>' +
+            '</div>';
+        document.body.appendChild(modal);
+    }
+
+    var fullName = ((user.firstName || '') + ' ' + (user.lastName || '')).trim() || 'User';
+    var initials = ((user.firstName ? user.firstName[0] : '') + (user.lastName ? user.lastName[0] : '')).toUpperCase() || 'U';
+    var avatarHtml = user.photo
+        ? '<img src="' + adminEsc(user.photo) + '" alt="' + adminEsc(fullName) + '" style="width:100%;height:100%;object-fit:cover;">'
+        : '<span style="font-size:20px;font-weight:700;color:var(--primary);">' + adminEsc(initials) + '</span>';
+
+    var connectionsCount = (typeof getConnections === 'function' ? getConnections() : []).filter(function(c) {
+        return c.status === 'connected' && (c.from === user.id || c.to === user.id);
+    }).length;
+    var sessionsCount = (typeof getSessions === 'function' ? getSessions() : []).filter(function(s) {
+        return s.studentId === user.id || s.mentorId === user.id;
+    }).length;
+
+    var roleSpecificHtml = '';
+    if (user.role === 'student') {
+        roleSpecificHtml =
+            '<div class="detail-row"><span class="detail-label">University</span><span class="detail-value">' + adminEsc(user.university || '-') + '</span></div>' +
+            '<div class="detail-row"><span class="detail-label">Major</span><span class="detail-value">' + adminEsc(user.major || '-') + '</span></div>' +
+            '<div class="detail-row"><span class="detail-label">Year</span><span class="detail-value">' + adminEsc(user.year || '-') + '</span></div>';
+    } else if (user.role === 'mentor') {
+        roleSpecificHtml =
+            '<div class="detail-row"><span class="detail-label">Company</span><span class="detail-value">' + adminEsc(user.company || '-') + '</span></div>' +
+            '<div class="detail-row"><span class="detail-label">Position</span><span class="detail-value">' + adminEsc(user.position || '-') + '</span></div>' +
+            '<div class="detail-row"><span class="detail-label">Experience</span><span class="detail-value">' + adminEsc(user.experience || '-') + '</span></div>';
+    }
+
+    var skillsHtml = (user.skills && user.skills.length)
+        ? user.skills.map(function(s) { return '<span class="skill-tag">' + adminEsc(s) + '</span>'; }).join('')
+        : '<span class="empty-state" style="font-size:12px;">No skills listed</span>';
+    var interestsHtml = (user.interests && user.interests.length)
+        ? user.interests.map(function(i) { return '<span class="skill-tag">' + adminEsc(i) + '</span>'; }).join('')
+        : '<span class="empty-state" style="font-size:12px;">No interests listed</span>';
+
+    document.getElementById('admin-view-user-title').textContent = (user.role === 'student' ? 'Student' : (user.role === 'mentor' ? 'Mentor' : 'User')) + ' Details';
+    document.getElementById('admin-view-user-body').innerHTML =
+        '<div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">' +
+            '<div style="width:56px;height:56px;border-radius:50%;background:var(--bg-secondary);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">' + avatarHtml + '</div>' +
+            '<div>' +
+                '<h4 style="margin:0 0 4px 0;font-size:17px;">' + adminEsc(fullName) + '</h4>' +
+                '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                    '<span class="badge ' + (user.role === 'mentor' ? 'badge-primary' : 'badge-info') + '">' + adminEsc(user.role || 'student') + '</span>' +
+                    '<span class="badge badge-neutral">' + (user.suspended ? 'Suspended' : 'Active') + '</span>' +
+                    '<span style="font-size:12px;color:var(--text-secondary);">Joined ' + (user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Recently') + '</span>' +
+                '</div>' +
+            '</div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;">' +
+            '<div style="padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-secondary);">' +
+                '<div style="font-size:11px;color:var(--text-secondary);">Connections</div>' +
+                '<div style="font-size:18px;font-weight:700;">' + connectionsCount + '</div>' +
+            '</div>' +
+            '<div style="padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-secondary);">' +
+                '<div style="font-size:11px;color:var(--text-secondary);">Sessions</div>' +
+                '<div style="font-size:18px;font-weight:700;">' + sessionsCount + '</div>' +
+            '</div>' +
+        '</div>' +
+        '<div class="detail-row"><span class="detail-label">Email</span><span class="detail-value">' + adminEsc(user.email || '-') + '</span></div>' +
+        roleSpecificHtml +
+        '<div class="detail-row"><span class="detail-label">Bio</span><span class="detail-value" style="max-width:65%;text-align:right;">' + adminEsc(user.bio || 'No bio added') + '</span></div>' +
+        '<div style="margin-top:14px;"><div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;">Skills</div><div class="skills-tags">' + skillsHtml + '</div></div>' +
+        '<div style="margin-top:12px;"><div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;">Interests</div><div class="skills-tags">' + interestsHtml + '</div></div>';
+
+    modal.classList.add('active');
+}
+
+function adminCloseViewUserModal() {
+    var modal = document.getElementById('admin-view-user-modal');
+    if (modal) modal.classList.remove('active');
 }
 
 function adminEditUser(userId) {
@@ -2619,8 +3042,22 @@ function adminDeleteUser(userId) {
         return;
     }
     if (!confirm('Delete ' + target.firstName + ' ' + target.lastName + '? This cannot be undone.')) return;
+
     saveUsers(users.filter(function (u) { return u.id !== userId; }));
     saveSessions(getSessions().filter(function (s) { return s.studentId !== userId && s.mentorId !== userId; }));
+
+    try {
+        if (typeof fetch === 'function' && window.location.protocol !== 'file:') {
+            fetch('/api/registrations/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: userId, email: target.email })
+            }).catch(function () { /* ignore, local delete succeeded */ });
+        }
+    } catch (error) {
+        // Ignore if the API is unavailable; the local state is already updated.
+    }
+
     // Also remove the deleted user from every community member list
     var members = getCommunityMembers();
     Object.keys(members).forEach(function (cid) {
@@ -2827,4 +3264,182 @@ function adminSessionsHtml() {
     }
     html += '</div></div>';
     return html;
+}
+
+
+
+var adminVerificationFilter = 'all'; // 'all', 'pending', 'approved', 'rejected'
+
+function adminSetVerificationFilter(filter) {
+    adminVerificationFilter = filter;
+    var container = document.getElementById('admin-content');
+    if (container && adminTab === 'verification') {
+        container.innerHTML = adminVerificationHtml();
+    }
+}
+
+function adminVerificationHtml() {
+    var users = getUsers();
+    var mentors = users.filter(function (u) { return u.role === 'mentor'; });
+    var pendingCount = mentors.filter(function (u) {
+        var st = getMentorVerificationStatus(u);
+        return st === 'pending' || st === 'not_submitted';
+    }).length;
+    var approvedCount = mentors.filter(function (u) { return getMentorVerificationStatus(u) === 'approved'; }).length;
+    var rejectedCount = mentors.filter(function (u) { return getMentorVerificationStatus(u) === 'rejected'; }).length;
+
+    var filtered = mentors.filter(function (u) {
+        var status = getMentorVerificationStatus(u);
+        if (adminVerificationFilter === 'pending') return status === 'pending' || status === 'not_submitted';
+        if (adminVerificationFilter === 'approved') return status === 'approved';
+        if (adminVerificationFilter === 'rejected') return status === 'rejected';
+        return true;
+    });
+
+    var html = '<div class="card saas-card">' +
+        '<div class="card-header" style="flex-wrap:wrap;gap:12px;">' +
+            '<div>' +
+                '<h3>Mentor Verification Queue</h3>' +
+                '<p class="text-secondary" style="font-size:13px;margin:2px 0 0;">Review credentials, preview uploaded CV documents, and approve or reject mentor applications.</p>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<button class="btn btn-sm ' + (adminVerificationFilter === 'all' ? 'btn-primary' : 'btn-outline') + '" onclick="adminSetVerificationFilter(\'all\')">All (' + mentors.length + ')</button>' +
+                '<button class="btn btn-sm ' + (adminVerificationFilter === 'pending' ? 'btn-primary' : 'btn-outline') + '" onclick="adminSetVerificationFilter(\'pending\')">Pending Review (' + pendingCount + ')</button>' +
+                '<button class="btn btn-sm ' + (adminVerificationFilter === 'approved' ? 'btn-primary' : 'btn-outline') + '" onclick="adminSetVerificationFilter(\'approved\')">Approved (' + approvedCount + ')</button>' +
+                '<button class="btn btn-sm ' + (adminVerificationFilter === 'rejected' ? 'btn-primary' : 'btn-outline') + '" onclick="adminSetVerificationFilter(\'rejected\')">Rejected (' + rejectedCount + ')</button>' +
+            '</div>' +
+        '</div>' +
+        '<div class="card-body">';
+
+    if (!filtered.length) {
+        html += '<p class="empty-state" style="padding:32px 0;">No mentor applications found matching this filter.</p>';
+    } else {
+        html += '<div class="saas-table-container"><table class="saas-table">' +
+            '<thead><tr><th>Applicant</th><th>Position & Company</th><th>Experience</th><th>CV / Resume</th><th>Status</th><th>Actions</th></tr></thead>' +
+            '<tbody>';
+
+        filtered.forEach(function (mentor) {
+            var status = getMentorVerificationStatus(mentor);
+            var statusBadge = status === 'approved' ? '<span class="badge badge-success">Approved</span>' :
+                (status === 'pending' ? '<span class="badge badge-warning">Pending Review</span>' :
+                (status === 'rejected' ? '<span class="badge badge-danger">Rejected</span>' : '<span class="badge badge-neutral">Not Submitted</span>'));
+            
+            var cvStatus = mentor.cvData ? '<span class="badge badge-info" style="cursor:pointer;" onclick="adminVerifyMentor(\'' + mentor.id + '\')">📄 Preview CV</span>' : '<span class="text-secondary" style="font-size:12px;">No document</span>';
+            var avatar = mentor.photo ? '<img src="' + mentor.photo + '" alt="Avatar">' :
+                '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+
+            var actionBtns = '<div style="display:flex;gap:6px;flex-wrap:wrap;">';
+            actionBtns += '<button class="btn btn-outline btn-sm" onclick="adminVerifyMentor(\'' + mentor.id + '\')">Review</button>';
+            if (status !== 'approved') {
+                actionBtns += '<button class="btn btn-secondary btn-sm" onclick="adminQuickApprove(\'' + mentor.id + '\')">Approve</button>';
+            }
+            if (status !== 'rejected') {
+                actionBtns += '<button class="btn btn-outline btn-sm" style="color:#DC2626;border-color:#FCA5A5;" onclick="adminPromptReject(\'' + mentor.id + '\')">Reject</button>';
+            }
+            actionBtns += '</div>';
+
+            html += '<tr>' +
+                '<td><div style="display:flex;align-items:center;gap:10px;"><div class="saas-avatar saas-avatar-sm">' + avatar + '</div><div><strong>' + adminEsc(mentor.firstName + ' ' + mentor.lastName) + '</strong><br><span class="text-secondary" style="font-size:12px;">' + adminEsc(mentor.email) + '</span></div></div></td>' +
+                '<td><strong>' + adminEsc(mentor.position || 'Mentor') + '</strong><br><span class="text-secondary" style="font-size:12px;">' + adminEsc(mentor.company || 'Not specified') + '</span></td>' +
+                '<td>' + adminEsc(mentor.experience || 'Not specified') + '</td>' +
+                '<td>' + cvStatus + '</td>' +
+                '<td>' + statusBadge + '</td>' +
+                '<td>' + actionBtns + '</td>' +
+                '</tr>';
+        });
+
+        html += '</tbody></table></div>';
+    }
+
+    html += '</div></div>';
+    html += adminVerifyModalHtml();
+    html += adminRejectModalHtml();
+    return html;
+}
+
+function adminQuickApprove(userId) {
+    var users = getUsers();
+    var mentor = users.find(function (u) { return u.id === userId && u.role === 'mentor'; });
+    if (!mentor) return;
+    mentor.mentorVerificationStatus = 'approved';
+    mentor.mentorVerifiedAt = new Date().toISOString();
+    saveUsers(users);
+
+    try {
+        if (typeof fetch === 'function' && window.location.protocol !== 'file:') {
+            fetch('/api/users/' + userId + '/verify', {
+                method: 'PATCH',
+                headers: { 'Authorization': 'Bearer ' + getAuthToken(), 'Content-Type': 'application/json' }
+            }).catch(function(){});
+        }
+    } catch (e) {}
+
+    if (typeof syncPushMentorStatus === 'function') {
+        syncPushMentorStatus(mentor.email, 'approved');
+    }
+    if (typeof ucPushNotification === 'function') {
+        ucPushNotification([mentor.id], 'verification', 'Mentor Profile Approved!', 'Congratulations! Your mentor verification request has been approved. You can now accept student bookings.');
+    }
+
+    showToast(mentor.firstName + ' ' + mentor.lastName + ' has been approved as a verified mentor.', 'success');
+    renderAdminDashboard();
+}
+
+function adminPromptReject(userId) {
+    var users = getUsers();
+    var mentor = users.find(function (u) { return u.id === userId && u.role === 'mentor'; });
+    if (!mentor) return;
+    var modal = document.getElementById('admin-reject-modal');
+    if (!modal) return;
+    document.getElementById('admin-reject-user-id').value = mentor.id;
+    document.getElementById('admin-reject-mentor-name').textContent = mentor.firstName + ' ' + mentor.lastName;
+    document.getElementById('admin-reject-reason').value = '';
+    modal.classList.add('active');
+}
+
+function adminCloseRejectModal() {
+    var modal = document.getElementById('admin-reject-modal');
+    if (modal) modal.classList.remove('active');
+}
+
+function adminConfirmRejectMentor() {
+    var userId = document.getElementById('admin-reject-user-id').value;
+    var reason = (document.getElementById('admin-reject-reason').value || '').trim() || 'Credentials or experience could not be verified.';
+    var users = getUsers();
+    var mentor = users.find(function (u) { return u.id === userId && u.role === 'mentor'; });
+    if (!mentor) return;
+
+    mentor.mentorVerificationStatus = 'rejected';
+    mentor.verificationRejectionReason = reason;
+    mentor.mentorVerificationRequestedAt = null;
+    saveUsers(users);
+
+    if (typeof ucPushNotification === 'function') {
+        ucPushNotification([mentor.id], 'verification', 'Mentor Application Update', 'Your mentor verification application was not approved: ' + reason + ' You may update your profile and resubmit.');
+    }
+
+    adminCloseRejectModal();
+    showToast('Application rejected. The mentor has been notified with the rejection reason.', 'info');
+    renderAdminDashboard();
+}
+
+function adminRejectModalHtml() {
+    return '<div id="admin-reject-modal" class="modal-overlay">' +
+        '<div class="modal-content">' +
+        '<div class="modal-header">' +
+        '<h3>Reject Mentor Application</h3>' +
+        '<button class="modal-close" onclick="adminCloseRejectModal()">&times;</button>' +
+        '</div>' +
+        '<div class="modal-body">' +
+        '<input type="hidden" id="admin-reject-user-id">' +
+        '<p style="margin-bottom:12px;font-size:14px;color:var(--text-secondary);">Provide a reason for rejecting the application for <strong id="admin-reject-mentor-name" style="color:var(--text-primary);"></strong>:</p>' +
+        '<div class="form-group">' +
+        '<label for="admin-reject-reason">Rejection Reason (will be shown to mentor)</label>' +
+        '<textarea id="admin-reject-reason" rows="3" placeholder="e.g. CV does not list relevant industry experience or links are inaccessible..."></textarea>' +
+        '</div>' +
+        '<div class="form-actions" style="margin-top:20px;display:flex;justify-content:flex-end;gap:10px;">' +
+        '<button type="button" class="btn btn-outline" onclick="adminCloseRejectModal()">Cancel</button>' +
+        '<button type="button" class="btn btn-primary" style="background:#EF4444;border-color:#DC2626;" onclick="adminConfirmRejectMentor()">Confirm Rejection</button>' +
+        '</div>' +
+        '</div></div></div>';
 }
