@@ -1015,8 +1015,12 @@ function renderMentorVerificationScreen() {
             ? 'Your request is with the admin. You will be able to use your mentor account after approval.'
             : 'Your profile is complete. Send it to the admin for verification before using your mentor account.';
     requestButton.hidden = status !== 'not_submitted';
+    requestButton.style.display = status === 'not_submitted' ? '' : 'none';
     const continueButton = document.getElementById('mentor-verification-continue');
-    if (continueButton) continueButton.hidden = status !== 'approved';
+    if (continueButton) {
+        continueButton.hidden = status !== 'approved';
+        continueButton.style.display = status === 'approved' ? '' : 'none';
+    }
 
     const cvRow = document.getElementById('mentor-cv-status-row');
     if (cvRow) {
@@ -1038,6 +1042,7 @@ function submitMentorVerification() {
     saveUsers(users);
     currentUser = sanitizeUser(user);
     saveCurrentUser(currentUser);
+    if (typeof syncPushUserProfile === 'function') syncPushUserProfile(user);
     showToast('Verification request sent to the admin.', 'success');
     if (typeof ucPushNotification === 'function') {
         ucPushNotification(['admin'], 'verification', 'Mentor verification request',
@@ -1158,6 +1163,7 @@ function updateStudentDashboard() {
 
     // Show recommended mentors
     updateRecommendedMentors();
+    if (typeof syncPull === 'function') syncPull();
 }
 
 function updateRecommendedMentors() {

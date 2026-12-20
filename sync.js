@@ -364,6 +364,12 @@ function syncPullRemoteItems() {
                             allUsers[uIdx].emailVerified = true;
                         }
                         saveUsers(allUsers);
+                        if (typeof renderDiscoveryPage === 'function' && document.getElementById('discover-screen') && document.getElementById('discover-screen').classList.contains('active')) {
+                            renderDiscoveryPage();
+                        }
+                        if (typeof updateRecommendedMentors === 'function' && document.getElementById('student-dashboard') && document.getElementById('student-dashboard').classList.contains('active')) {
+                            updateRecommendedMentors();
+                        }
                         if (typeof currentUser !== 'undefined' && currentUser && (currentUser.email || '').toLowerCase() === targetEmail) {
                             currentUser.mentorVerificationStatus = d.status;
                             if (typeof renderMentorVerificationScreen === 'function') {
