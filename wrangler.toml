@@ -1,0 +1,17 @@
+name = "mentorconnect"
+main = "worker.mjs"
+compatibility_date = "2026-12-20"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[durable_objects.bindings]]
+name = "MENTORCONNECT_STORE"
+class_name = "MentorConnectStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MentorConnectStore"]

@@ -2,6 +2,18 @@
 
 This project now includes an Express/PostgreSQL API. The static frontend still has its original localStorage demo mode; the API is the server-side foundation for production data.
 
+## Cloudflare Workers deployment
+
+The frontend's cross-device verification queue and call signaling use `/api/sync`; signup notifications use `/api/registrations`. A static-assets-only Worker returns 404 for these routes. This repository now includes a Worker API backed by a Durable Object with SQLite storage.
+
+1. Install dependencies with `npm install`.
+2. Authenticate Wrangler with `npx wrangler login`.
+3. Run `npm run cloudflare:dev` to test locally.
+4. Run `npm run cloudflare:deploy` to deploy the frontend and API together. Wrangler applies the Durable Object migration in `wrangler.toml`.
+5. Confirm `https://<your-worker>/api/health` returns `{"ok":true,"service":"mentorconnect-worker"}`.
+
+The Worker retains the current demo app's shared sync model. Accounts and roles are still managed in browser localStorage, not authenticated by the Worker; do not use this API for private user data until server-side authentication and per-user authorization are added. WebRTC media travels peer-to-peer; call setup still depends on clients being able to establish a direct ICE connection. The Worker fixes missing signaling storage but does not relay media.
+
 ## Setup
 
 1. Install Node.js 18+ and PostgreSQL 14+.

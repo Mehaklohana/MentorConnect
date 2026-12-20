@@ -216,7 +216,9 @@ function syncPushConnectionStatus(fromId, toId, status) {
 // ---- PULL: merge server items into local stores ----
 function syncPullRemoteItems() {
     if (!syncEnabledNow()) return Promise.resolve();
-    return fetch('/api/sync').then(function (res) { return res.ok ? res.json() : null; }).then(function (db) {
+    var cursor = Number(localStorage.getItem('mentorconnect_sync_cursor') || 0);
+    if (!Number.isSafeInteger(cursor) || cursor < 0) cursor = 0;
+    return fetch('/api/sync?cursor=' + cursor).then(function (res) { return res.ok ? res.json() : null; }).then(function (db) {
         if (!db || !Array.isArray(db.items)) return;
         var changedMsgs = false, changedConns = false, changedNotes = false;
 
@@ -465,6 +467,9 @@ function syncPullRemoteItems() {
             localStorage.setItem('mentorconnect_ucnotes_tab', String(Date.now()));
         }
         if (changedMsgs || changedConns || changedNotes) syncNotifyRenders(changedMsgs, changedConns, changedNotes);
+        if (Number.isSafeInteger(db.cursor) && db.cursor >= cursor) {
+            localStorage.setItem('mentorconnect_sync_cursor', String(db.cursor));
+        }
     }).catch(function () { /* offline */ });
 }
 
@@ -495,7 +500,7 @@ function syncTick() {
             JSON.parse(localStorage.getItem(key) || '[]').forEach(function (x) { if (x && x.id) syncRemember(x.id); });
         });
     } catch (e) { /* ignore */ }
-    setInterval(syncTick, 3000);
+    setInterval(syncTick, 1000);
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', syncTick);
     } else {

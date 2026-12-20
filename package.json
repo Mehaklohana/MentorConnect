@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "db:init": "psql \"$DATABASE_URL\" -f db/schema.sql"
+    "db:init": "psql \"$DATABASE_URL\" -f db/schema.sql",
+    "cloudflare:dev": "wrangler dev",
+    "cloudflare:deploy": "wrangler deploy"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -16,5 +18,8 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
   }
 }
