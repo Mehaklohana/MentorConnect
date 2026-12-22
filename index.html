@@ -790,7 +790,7 @@
                 <div class="saas-welcome-hero">
                     <div class="saas-welcome-main">
                         <div class="saas-welcome-header">
-                            <h1>Welcome back, <span id="dash-firstname-student">Student</span>! 👋</h1>
+                            <h1>Welcome back, <span id="dash-firstname-student">Student</span></h1>
                             <span id="student-dash-date" class="badge badge-neutral saas-date-badge">Today</span>
                         </div>
                         <p class="saas-welcome-subtitle">Explore verified mentors, monitor your skill roadmap, and book personalized 1-on-1 sessions.</p>
@@ -953,7 +953,7 @@
                 <div class="saas-welcome-hero">
                     <div class="saas-welcome-main">
                         <div class="saas-welcome-header">
-                            <h1>Welcome back, <span id="dash-firstname-mentor">Mentor</span>! 🚀</h1>
+                            <h1>Welcome back, <span id="dash-firstname-mentor">Mentor</span></h1>
                             <span id="mentor-dash-date" class="badge badge-neutral saas-date-badge">Today</span>
                         </div>
                         <p class="saas-welcome-subtitle">Here is your mentorship activity, scheduled student sessions, and booking requests for today.</p>
@@ -1920,7 +1920,7 @@
         </nav>
         <main class="dashboard-main">
             <div class="dashboard-welcome">
-                <h1>Saved Mentors 🔖</h1>
+                <h1>Saved Mentors</h1>
                 <p>Your favorite mentors in one place</p>
             </div>
             <div id="saved-mentors-grid" class="mentors-grid">
@@ -2422,7 +2422,7 @@
         </nav>
         <main class="dashboard-main">
             <div class="dashboard-welcome">
-                <h1>Saved Posts 🔖</h1>
+                <h1>Saved Posts</h1>
                 <p>Your bookmarked discussions and answers</p>
             </div>
             <div id="saved-posts-list" class="posts-list">
@@ -2566,11 +2566,19 @@
                 <video id="local-call-video" autoplay muted playsinline></video>
                 <div id="call-audio-placeholder" class="call-audio-placeholder">Waiting for connection...</div>
             </div>
-            <div class="call-panel-actions">
-                <button type="button" class="chat-call-btn" onclick="toggleCallMute()" id="call-mute-btn">Mute</button>
-                <button type="button" class="chat-call-btn" onclick="toggleCallCamera()" id="call-camera-btn">Camera</button>
-                <button type="button" class="chat-call-btn" onclick="switchCallCamera()" id="call-switch-camera-btn" style="display:none;">Flip</button>
-                <button type="button" class="chat-call-btn call-end-btn" onclick="endChatCall()">End call</button>
+            <div class="call-panel-actions" style="display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:nowrap;">
+                <button type="button" class="chat-call-btn call-icon-btn" onclick="toggleCallMute()" id="call-mute-btn" aria-label="Mute microphone" title="Mute">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                </button>
+                <button type="button" class="chat-call-btn call-icon-btn" onclick="toggleCallCamera()" id="call-camera-btn" aria-label="Toggle camera" title="Camera">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+                </button>
+                <button type="button" class="chat-call-btn call-icon-btn" onclick="switchCallCamera()" id="call-switch-camera-btn" style="display:none;" aria-label="Switch camera" title="Flip camera">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><polyline points="16 17 21 12 16 7"/><polyline points="8 7 3 12 8 17"/></svg>
+                </button>
+                <button type="button" class="chat-call-btn call-icon-btn call-end-btn" onclick="endChatCall()" aria-label="End call" title="End call">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
+                </button>
             </div>
         </div>
     </div>
@@ -2645,7 +2653,7 @@
         </nav>
         <main class="dashboard-main">
             <div class="dashboard-welcome">
-                <h1>Mentorship Sessions 📅</h1>
+                <h1>Mentorship Sessions</h1>
                 <p>Book, confirm, and review your learning sessions</p>
             </div>
             <div class="plan-chip" id="session-usage-chip"></div>
@@ -2840,7 +2848,7 @@
         </nav>
         <main class="dashboard-main">
             <div class="dashboard-welcome">
-                <h1>Career Path 🚀</h1>
+                <h1>Career Path</h1>
                 <p>Understand where you are and where you want to go</p>
             </div>
             <div class="career-grid">

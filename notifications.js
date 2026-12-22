@@ -118,18 +118,27 @@ function ucPushNotification(recipients, type, title, body) {
     if (!targets.length) return;
     var notes = ucGetNotes();
     var from = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.firstName + ' ' + currentUser.lastName : 'System';
+    var now = Date.now();
+    var added = false;
     targets.forEach(function (id) {
+        var isDup = notes.some(function (n) {
+            return n.to === id && n.type === (type || 'info') && n.title === (title || 'Notification') && n.body === (body || '') &&
+                (now - new Date(n.createdAt).getTime()) < 15000;
+        });
+        if (isDup) return;
+        added = true;
         notes.push({
-            id: 'ucn_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+            id: 'ucn_' + now + '_' + Math.random().toString(36).slice(2, 8),
             to: id,
             type: type || 'info',
             title: title || 'Notification',
             body: body || '',
             from: from.trim(),
-            createdAt: new Date().toISOString(),
+            createdAt: new Date(now).toISOString(),
             readBy: []
         });
     });
+    if (!added) return;
     ucSaveNotes(notes);
     ucRefreshBell();
 }

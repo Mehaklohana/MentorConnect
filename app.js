@@ -3868,14 +3868,25 @@ function toggleCallMute() {
     if (!callStream) return;
     callMuted = !callMuted;
     callStream.getAudioTracks().forEach(function (track) { track.enabled = !callMuted; });
-    document.getElementById('call-mute-btn').textContent = callMuted ? 'Unmute' : 'Mute';
+    var btn = document.getElementById('call-mute-btn');
+    if (btn) {
+        btn.classList.toggle('is-muted', callMuted);
+        btn.setAttribute('aria-pressed', callMuted ? 'true' : 'false');
+        btn.title = callMuted ? 'Unmute' : 'Mute';
+    }
 }
 
 function toggleCallCamera() {
     if (!callStream) return;
     var track = callStream.getVideoTracks()[0];
     if (track) track.enabled = !track.enabled;
-    document.getElementById('call-camera-btn').textContent = track && track.enabled ? 'Camera' : 'Show camera';
+    var isOff = !(track && track.enabled);
+    var btn = document.getElementById('call-camera-btn');
+    if (btn) {
+        btn.classList.toggle('is-off', isOff);
+        btn.setAttribute('aria-pressed', isOff ? 'true' : 'false');
+        btn.title = isOff ? 'Turn camera on' : 'Turn camera off';
+    }
 }
 
 function endChatCall(silent) {
