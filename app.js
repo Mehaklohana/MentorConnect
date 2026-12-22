@@ -3556,8 +3556,15 @@ function startCallSignalPolling() {
     }, 1200);
 }
 
+function enforceAiRoleVisibility() {
+    var isStudent = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'student');
+    document.querySelectorAll('#ai-fab, .ai-fab, [onclick*="openAi"], [data-ai-trigger]').forEach(function (el) {
+        el.style.display = isStudent ? '' : 'none';
+    });
+}
 if (typeof window !== 'undefined') {
-    window.addEventListener('load', startCallSignalPolling);
+    window.addEventListener('load', enforceAiRoleVisibility);
+    document.addEventListener('click', function () { setTimeout(enforceAiRoleVisibility, 50); });
 }
 
 function sendCallSignal(signal) {
