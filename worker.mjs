@@ -6,7 +6,12 @@ const SYNC_PAGE_SIZE = 500;
 function jsonResponse(body, status = 200) {
     return new Response(JSON.stringify(body), {
         status,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+        headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+            'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+        }
     });
 }
 
@@ -36,8 +41,9 @@ export default {
 };
 
 export class MentorConnectStore {
-    constructor(ctx) {
+    constructor(ctx, env) {
         this.ctx = ctx;
+        this.env = env;
         this.ctx.storage.sql.exec(`
             CREATE TABLE IF NOT EXISTS sync_items (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,12 +64,34 @@ export class MentorConnectStore {
                 seen INTEGER NOT NULL DEFAULT 0
             )
         `);
+        this.ctx.storage.sql.exec(`
+            CREATE TABLE IF NOT EXISTS call_signals (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                to_user TEXT NOT NULL,
+                from_user TEXT NOT NULL,
+                call_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+        `);
     }
 
     async fetch(request) {
         const url = new URL(request.url);
         const path = url.pathname;
         const method = request.method.toUpperCase();
+
+        if (method === 'OPTIONS') {
+            return new Response(null, {
+                status: 204,
+                headers: {
+                    'Access-Control-Allow-Origin': '*',
+                    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+                    'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+                }
+            });
+        }
 
         if (path === '/api/health' && method === 'GET') {
             return jsonResponse({ ok: true, service: 'mentorconnect-worker' });
@@ -200,6 +228,82 @@ export class MentorConnectStore {
             const id = decodeURIComponent(registrationId[1]);
             const result = this.ctx.storage.sql.exec('DELETE FROM registrations WHERE id = ?', id);
             return jsonResponse({ ok: true, removed: !!result.rowsWritten });
+        }
+
+        const verifyMatch = path.match(/^\/api\/users\/([^/]+)\/verify$/);
+        if (verifyMatch && method === 'POST') {
+            const parsed = await readJson(request);
+            if (parsed.error) return parsed.error;
+            const userId = decodeURIComponent(verifyMatch[1]);
+            const status = String(parsed.value.status || 'approved');
+            const item = {
+                id: 'mstatus:' + userId + ':' + status + ':' + Date.now(),
+                kind: 'mentor-status',
+                at: new Date().toISOString(),
+                data: {
+                    userId,
+                    mentorEmail: String(parsed.value.email || '').toLowerCase(),
+                    status,
+                    reason: parsed.value.reason || ''
+                }
+            };
+            this.ctx.storage.sql.exec(
+                'INSERT OR IGNORE INTO sync_items (id, kind, at, data) VALUES (?, ?, ?, ?)',
+                item.id.slice(0, 120),
+                item.kind,
+                item.at,
+                JSON.stringify(item.data)
+            );
+            return jsonResponse({ ok: true, status });
+        }
+
+        if (path === '/api/calls/signal' && method === 'POST') {
+            const parsed = await readJson(request);
+            if (parsed.error) return parsed.error;
+            const sig = parsed.value;
+            const toUser = String(sig.to || '').trim();
+            const fromUser = String(sig.from || '').trim();
+            const callId = String(sig.callId || '').trim();
+            const kind = String(sig.kind || '').trim();
+            if (!toUser || !fromUser || !callId || !kind) {
+                return jsonResponse({ error: 'to, from, callId, and kind are required' }, 400);
+            }
+            const now = Date.now();
+            this.ctx.storage.sql.exec(
+                'INSERT INTO call_signals (to_user, from_user, call_id, kind, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                toUser,
+                fromUser,
+                callId,
+                kind,
+                JSON.stringify(sig),
+                now
+            );
+            // Clean up signals older than 2 minutes
+            this.ctx.storage.sql.exec('DELETE FROM call_signals WHERE created_at < ?', now - 120000);
+            return jsonResponse({ ok: true });
+        }
+
+        if (path === '/api/calls/signal' && method === 'GET') {
+            const userId = String(url.searchParams.get('userId') || '').trim();
+            const email = String(url.searchParams.get('email') || '').trim().toLowerCase();
+            const since = Number(url.searchParams.get('since') || 0);
+            if (!userId && !email) {
+                return jsonResponse({ signals: [], cursor: since });
+            }
+            const rows = this.ctx.storage.sql.exec(
+                'SELECT seq, payload FROM call_signals WHERE seq > ? AND (to_user = ? OR to_user = ?) ORDER BY seq ASC LIMIT 50',
+                Number.isFinite(since) ? since : 0,
+                userId || '__none__',
+                email || '__none__'
+            ).toArray();
+            return jsonResponse({
+                cursor: rows.length ? rows[rows.length - 1].seq : since,
+                signals: rows.map((r) => JSON.parse(r.payload))
+            });
+        }
+
+        if (path === '/api/ai/status' && method === 'GET') {
+            return jsonResponse({ configured: !!(this.env && this.env.GEMINI_API_KEY) });
         }
 
         return jsonResponse({ error: 'Not found' }, 404);

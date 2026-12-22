@@ -1,0 +1,24 @@
+{
+  "name": "MentorConnect — Mentorship Platform",
+  "short_name": "MentorConnect",
+  "description": "Connect with verified mentors, book 1:1 sessions, message in real time, and join audio/video calls.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#2E4172",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

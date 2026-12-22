@@ -2,8 +2,22 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#2E4172">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="MentorConnect">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/icon-192.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon-192.svg">
     <title>MentorConnect - Book, Meet, Learn</title>
+    <script>
+        if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('/sw.js').catch(function () {});
+            });
+        }
+    </script>
     <link rel="stylesheet" href="styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -2540,7 +2554,11 @@
     <div id="call-panel" class="call-panel" aria-hidden="true">
         <div class="call-panel-card">
             <div class="call-panel-header">
-                <div><span id="call-type-label">Video call</span><h2 id="call-partner-label">Connecting...</h2></div>
+                <div>
+                    <span id="call-type-label">Video call</span>
+                    <span id="call-duration-label" style="margin-left:10px;font-size:12px;font-weight:600;color:#93c5fd;">00:00</span>
+                    <h2 id="call-partner-label">Connecting...</h2>
+                </div>
                 <button type="button" class="call-close-btn" onclick="endChatCall()" aria-label="End call" title="End call">×</button>
             </div>
             <div class="call-video-stage">
@@ -2551,7 +2569,20 @@
             <div class="call-panel-actions">
                 <button type="button" class="chat-call-btn" onclick="toggleCallMute()" id="call-mute-btn">Mute</button>
                 <button type="button" class="chat-call-btn" onclick="toggleCallCamera()" id="call-camera-btn">Camera</button>
+                <button type="button" class="chat-call-btn" onclick="switchCallCamera()" id="call-switch-camera-btn" style="display:none;">Flip</button>
                 <button type="button" class="chat-call-btn call-end-btn" onclick="endChatCall()">End call</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="incoming-call-modal" class="call-panel" aria-hidden="true" style="z-index:10050;">
+        <div class="call-panel-card" style="max-width:360px;text-align:center;padding:28px 24px;">
+            <div id="incoming-call-avatar" style="width:72px;height:72px;border-radius:50%;margin:0 auto 14px;background:linear-gradient(135deg,#4A90D9,#2E4172);display:flex;align-items:center;justify-content:center;color:#fff;font-size:26px;font-weight:700;overflow:hidden;"></div>
+            <div id="incoming-call-type" style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#93c5fd;margin-bottom:6px;">Incoming Call</div>
+            <h2 id="incoming-call-name" style="margin:0 0 20px;font-size:20px;color:#fff;">Caller</h2>
+            <div style="display:flex;gap:12px;justify-content:center;">
+                <button type="button" class="chat-call-btn call-end-btn" onclick="rejectIncomingCall()" style="flex:1;">Decline</button>
+                <button type="button" class="chat-call-btn" onclick="acceptIncomingCall()" style="flex:1;background:#16a34a;border-color:#16a34a;color:#fff;">Accept</button>
             </div>
         </div>
     </div>

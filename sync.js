@@ -122,6 +122,13 @@ function syncPushUserProfile(user) {
             skills: Array.isArray(user.skills) ? user.skills : [],
             interests: Array.isArray(user.interests) ? user.interests : [],
             mentorVerificationStatus: user.mentorVerificationStatus || 'not_submitted',
+            mentorVerificationRequestedAt: user.mentorVerificationRequestedAt || null,
+            mentorVerifiedAt: user.mentorVerifiedAt || null,
+            cvData: user.cvData || '',
+            cvFileName: user.cvFileName || '',
+            photo: user.photo || '',
+            linkedin: user.linkedin || '',
+            github: user.github || '',
             profileCompleted: !!user.profileCompleted,
             createdAt: user.createdAt || new Date().toISOString()
         }
@@ -403,6 +410,13 @@ function syncPullRemoteItems() {
                             skills: d.skills || [],
                             interests: d.interests || [],
                             mentorVerificationStatus: d.mentorVerificationStatus || 'not_submitted',
+                            mentorVerificationRequestedAt: d.mentorVerificationRequestedAt || null,
+                            mentorVerifiedAt: d.mentorVerifiedAt || null,
+                            cvData: d.cvData || '',
+                            cvFileName: d.cvFileName || '',
+                            photo: d.photo || '',
+                            linkedin: d.linkedin || '',
+                            github: d.github || '',
                             profileCompleted: !!d.profileCompleted,
                             createdAt: d.createdAt || item.at,
                             isNewRegistration: true
@@ -421,6 +435,13 @@ function syncPullRemoteItems() {
                         if (d.skills && d.skills.length) pUsers[pIdx].skills = d.skills;
                         if (d.interests && d.interests.length) pUsers[pIdx].interests = d.interests;
                         if (d.mentorVerificationStatus) pUsers[pIdx].mentorVerificationStatus = d.mentorVerificationStatus;
+                        if (d.mentorVerificationRequestedAt) pUsers[pIdx].mentorVerificationRequestedAt = d.mentorVerificationRequestedAt;
+                        if (d.mentorVerifiedAt) pUsers[pIdx].mentorVerifiedAt = d.mentorVerifiedAt;
+                        if (d.cvData) pUsers[pIdx].cvData = d.cvData;
+                        if (d.cvFileName) pUsers[pIdx].cvFileName = d.cvFileName;
+                        if (d.photo) pUsers[pIdx].photo = d.photo;
+                        if (d.linkedin) pUsers[pIdx].linkedin = d.linkedin;
+                        if (d.github) pUsers[pIdx].github = d.github;
                         if (d.profileCompleted) pUsers[pIdx].profileCompleted = true;
                     }
                     saveUsers(pUsers);
