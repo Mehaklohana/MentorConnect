@@ -3563,6 +3563,7 @@ function enforceAiRoleVisibility() {
     });
 }
 if (typeof window !== 'undefined') {
+    window.addEventListener('load', startCallSignalPolling);
     window.addEventListener('load', enforceAiRoleVisibility);
     document.addEventListener('click', function () { setTimeout(enforceAiRoleVisibility, 50); });
 }
