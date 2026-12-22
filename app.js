@@ -3561,14 +3561,17 @@ if (typeof window !== 'undefined') {
 }
 
 function sendCallSignal(signal) {
+    var plainSignal = JSON.parse(JSON.stringify(signal));
     var channel = getCallChannel();
-    if (channel) channel.postMessage(signal);
-    if (typeof syncPushCallSignal === 'function') syncPushCallSignal(signal);
+    if (channel) {
+        try { channel.postMessage(plainSignal); } catch (e) {}
+    }
+    if (typeof syncPushCallSignal === 'function') syncPushCallSignal(plainSignal);
     if (typeof fetch === 'function' && window.location.protocol !== 'file:') {
         fetch('/api/calls/signal', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(signal)
+            body: JSON.stringify(plainSignal)
         }).catch(function () {});
     }
 }
