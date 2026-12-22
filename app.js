@@ -3664,16 +3664,39 @@ function flushPendingIceCandidates() {
     });
 }
 
+let cachedIceServers = null;
+function loadIceServers() {
+    if (cachedIceServers) return Promise.resolve(cachedIceServers);
+    if (window.MENTORCONNECT_ICE_SERVERS) {
+        cachedIceServers = window.MENTORCONNECT_ICE_SERVERS;
+        return Promise.resolve(cachedIceServers);
+    }
+    var fallback = [
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+    ];
+    if (typeof fetch !== 'function' || window.location.protocol === 'file:') {
+        cachedIceServers = fallback;
+        return Promise.resolve(cachedIceServers);
+    }
+    return fetch('/api/calls/ice').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        cachedIceServers = (d && Array.isArray(d.iceServers) && d.iceServers.length) ? d.iceServers : fallback;
+        return cachedIceServers;
+    }).catch(function () {
+        cachedIceServers = fallback;
+        return cachedIceServers;
+    });
+}
+
 function createCallPeer() {
     callRemoteDescSet = false;
     callPeer = new RTCPeerConnection({
         iceCandidatePoolSize: 10,
-        iceServers: window.MENTORCONNECT_ICE_SERVERS || [
+        iceServers: cachedIceServers || window.MENTORCONNECT_ICE_SERVERS || [
             { urls: 'stun:stun.cloudflare.com:3478' },
             { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' },
-            { urls: 'stun:stun3.l.google.com:19302' }
+            { urls: 'stun:stun1.l.google.com:19302' }
         ]
     });
     callStream.getTracks().forEach(function (track) { callPeer.addTrack(track, callStream); });

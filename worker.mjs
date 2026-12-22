@@ -304,6 +304,25 @@ export class MentorConnectStore {
             });
         }
 
+        if (path === '/api/calls/ice' && method === 'GET') {
+            const iceServers = [
+                { urls: 'stun:stun.cloudflare.com:3478' },
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+            ];
+            if (this.env && this.env.TURN_URLS && this.env.TURN_USERNAME && this.env.TURN_CREDENTIAL) {
+                const urls = String(this.env.TURN_URLS).split(',').map((u) => u.trim()).filter(Boolean);
+                if (urls.length) {
+                    iceServers.push({
+                        urls,
+                        username: String(this.env.TURN_USERNAME),
+                        credential: String(this.env.TURN_CREDENTIAL)
+                    });
+                }
+            }
+            return jsonResponse({ iceServers });
+        }
+
         if (path === '/api/ai/status' && method === 'GET') {
             return jsonResponse({ configured: !!(this.env && this.env.GEMINI_API_KEY) });
         }
