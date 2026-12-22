@@ -3822,7 +3822,11 @@ function acceptIncomingCall() {
     }).then(function (answer) { return callPeer.setLocalDescription(answer);
     }).then(function () {
         sendCallSignal({ kind: 'answer', to: callPartnerId, from: currentUser.id, callId: callId, answer: callPeer.localDescription });
-    }).catch(function (error) { showToast(mediaPermissionMessage(error, callType), 'error'); endChatCall(true); });
+    }).catch(function (error) {
+        console.error('Incoming call setup error:', error);
+        showToast((error && error.message) ? ('Call error: ' + error.message) : 'Could not answer call.', 'error');
+        endChatCall(true);
+    });
 }
 
 function rejectIncomingCall() {
