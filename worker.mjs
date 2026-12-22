@@ -291,10 +291,11 @@ export class MentorConnectStore {
                 return jsonResponse({ signals: [], cursor: since });
             }
             const rows = this.ctx.storage.sql.exec(
-                'SELECT seq, payload FROM call_signals WHERE seq > ? AND (to_user = ? OR to_user = ?) ORDER BY seq ASC LIMIT 50',
+                'SELECT seq, payload FROM call_signals WHERE seq > ? AND (to_user = ? OR LOWER(to_user) = ? OR payload LIKE ?) ORDER BY seq ASC LIMIT 50',
                 Number.isFinite(since) ? since : 0,
                 userId || '__none__',
-                email || '__none__'
+                email || '__none__',
+                email ? '%"toEmail":"' + email + '"%' : '__none__'
             ).toArray();
             return jsonResponse({
                 cursor: rows.length ? rows[rows.length - 1].seq : since,

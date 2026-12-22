@@ -3611,8 +3611,12 @@ function showCallPanel(type, partner) {
 function startLocalCallMedia(type) {
     return navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' }).then(function (stream) {
         callStream = stream;
-        document.getElementById('local-call-video').srcObject = stream;
-        document.getElementById('local-call-video').style.display = type === 'video' ? 'block' : 'none';
+        var localVid = document.getElementById('local-call-video');
+        if (localVid) {
+            localVid.srcObject = stream;
+            localVid.style.display = type === 'video' ? 'block' : 'none';
+            localVid.play().catch(function () {});
+        }
         return stream;
     }).catch(function (err) {
         // Fallback 1: try audio-only if camera failed
@@ -3660,7 +3664,8 @@ function flushPendingIceCandidates() {
 function createCallPeer() {
     callRemoteDescSet = false;
     callPeer = new RTCPeerConnection({
-        iceServers: [
+        iceCandidatePoolSize: 10,
+        iceServers: window.MENTORCONNECT_ICE_SERVERS || [
             { urls: 'stun:stun.cloudflare.com:3478' },
             { urls: 'stun:stun.l.google.com:19302' },
             { urls: 'stun:stun1.l.google.com:19302' },
@@ -3671,7 +3676,10 @@ function createCallPeer() {
     callStream.getTracks().forEach(function (track) { callPeer.addTrack(track, callStream); });
     callPeer.ontrack = function (event) {
         var video = document.getElementById('remote-call-video');
-        video.srcObject = event.streams[0];
+        if (video) {
+            video.srcObject = event.streams[0];
+            video.play().catch(function () {});
+        }
         var placeholder = document.getElementById('call-audio-placeholder');
         if (placeholder) {
             if (callType === 'audio') {
@@ -3727,7 +3735,7 @@ function startChatCall(type) {
     }).then(function (offer) {
         return callPeer.setLocalDescription(offer);
     }).then(function () {
-        sendCallSignal({ kind: 'offer', to: callPartnerId, from: currentUser.id, fromName: (currentUser.firstName + ' ' + currentUser.lastName).trim(), fromPhoto: currentUser.photo || '', callId: callId, type: callType, offer: callPeer.localDescription });
+        sendCallSignal({ kind: 'offer', to: callPartnerId, toEmail: (partner.email || '').toLowerCase(), from: currentUser.id, fromEmail: (currentUser.email || '').toLowerCase(), fromName: (currentUser.firstName + ' ' + currentUser.lastName).trim(), fromPhoto: currentUser.photo || '', callId: callId, type: callType, offer: callPeer.localDescription });
         if (callRingTimeout) clearTimeout(callRingTimeout);
         callRingTimeout = setTimeout(function () {
             if (callPeer && callPeer.connectionState !== 'connected') {
@@ -3742,7 +3750,10 @@ function startChatCall(type) {
 }
 
 function handleCallSignal(signal) {
-    if (!currentUser || !signal || (signal.to !== currentUser.id && signal.to !== (currentUser.email || '').toLowerCase()) || (signal.from === currentUser.id)) return;
+    if (!currentUser || !signal || (signal.from === currentUser.id)) return;
+    var myEmail = (currentUser.email || '').toLowerCase();
+    var isForMe = signal.to === currentUser.id || (myEmail && (signal.to === myEmail || signal.toEmail === myEmail));
+    if (!isForMe) return;
     if (signal.kind === 'hangup' && signal.callId === callId) {
         if (typeof showToast === 'function') showToast('Call ended.', 'info');
         endChatCall(true);
