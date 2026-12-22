@@ -3744,7 +3744,8 @@ function startChatCall(type) {
             }
         }, 45000);
     }).catch(function (error) {
-        showToast(mediaPermissionMessage(error, type), 'error');
+        console.error('Call setup error:', error);
+        showToast((error && error.message) ? ('Call error: ' + error.message) : 'Could not start call.', 'error');
         endChatCall(true);
     });
 }
