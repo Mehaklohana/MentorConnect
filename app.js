@@ -3755,7 +3755,7 @@ function startChatCall(type) {
     callPartnerId = partner.id;
     callId = currentUser.id + '-' + partner.id + '-' + Date.now();
     showCallPanel(type, partner);
-    startLocalCallMedia(type).then(function () {
+    Promise.all([loadIceServers(), startLocalCallMedia(type)]).then(function () {
         createCallPeer();
         return callPeer.createOffer();
     }).then(function (offer) {
@@ -3838,7 +3838,7 @@ function acceptIncomingCall() {
     callType = signal.type === 'audio' ? 'audio' : 'video';
     pendingIceCandidates = [];
     showCallPanel(callType, partner);
-    startLocalCallMedia(callType).then(function () {
+    Promise.all([loadIceServers(), startLocalCallMedia(callType)]).then(function () {
         createCallPeer();
         return callPeer.setRemoteDescription(signal.offer);
     }).then(function () {

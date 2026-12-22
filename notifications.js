@@ -37,8 +37,12 @@ document.addEventListener('pointerdown', function ucUnlockAudio() {
     document.removeEventListener('pointerdown', ucUnlockAudio);
 }, { once: true });
 
-function playNotificationSound(force) {
+var ucLastSoundAt = 0;
+function playNotificationSound(force, noteId) {
     if (!force && !isNotificationSoundEnabled()) return;
+    var nowMs = Date.now();
+    if (!force && nowMs - ucLastSoundAt < 1500) return;
+    ucLastSoundAt = nowMs;
     var ctx = ucGetAudioCtx();
     if (!ctx) return;
     try {
