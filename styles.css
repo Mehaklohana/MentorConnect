@@ -6732,3 +6732,12 @@ body.dark-mode .ucn-tab.active {
     border-color: #ef4444 !important;
     color: #fecaca !important;
 }
+
+body[data-role="mentor"] #ai-fab,
+body[data-role="mentor"] .ai-fab,
+body[data-role="mentor"] [onclick*="openAi"],
+body[data-role="admin"] #ai-fab,
+body[data-role="admin"] .ai-fab,
+body[data-role="admin"] [onclick*="openAi"] {
+    display: none !important;
+}
