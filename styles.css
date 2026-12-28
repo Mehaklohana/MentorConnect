@@ -6741,3 +6741,10 @@ body[data-role="admin"] .ai-fab,
 body[data-role="admin"] [onclick*="openAi"] {
     display: none !important;
 }
+
+body[data-role="mentor"] .saas-topbar-ai-btn,
+body[data-role="mentor"] [onclick*="toggleAiPanel"],
+body[data-role="admin"] .saas-topbar-ai-btn,
+body[data-role="admin"] [onclick*="toggleAiPanel"] {
+    display: none !important;
+}

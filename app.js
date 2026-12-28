@@ -3560,7 +3560,7 @@ function enforceAiRoleVisibility() {
     var role = (typeof currentUser !== 'undefined' && currentUser && currentUser.role) ? currentUser.role : '';
     if (document.body && role) document.body.setAttribute('data-role', role);
     var isStudent = role === 'student';
-    document.querySelectorAll('#ai-fab, .ai-fab, [onclick*="openAi"], [data-ai-trigger]').forEach(function (el) {
+    document.querySelectorAll('#ai-fab, .ai-fab, .saas-topbar-ai-btn, [onclick*="openAi"], [onclick*="toggleAiPanel"], [data-ai-trigger]').forEach(function (el) {
         el.style.display = isStudent ? '' : 'none';
     });
 }
