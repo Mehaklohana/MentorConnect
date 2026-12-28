@@ -310,6 +310,33 @@ export class MentorConnectStore {
                 { urls: 'stun:stun.l.google.com:19302' },
                 { urls: 'stun:stun1.l.google.com:19302' }
             ];
+            let hasTurn = false;
+
+            // Option 1: Cloudflare Calls TURN (global anycast UDP/TCP/TLS-443)
+            if (this.env && this.env.CF_TURN_TOKEN_ID && this.env.CF_TURN_API_TOKEN) {
+                try {
+                    const cfRes = await fetch(
+                        `https://rtc.live.cloudflare.com/v1/turn/keys/${this.env.CF_TURN_TOKEN_ID}/credentials/generate-ice-servers`,
+                        {
+                            method: 'POST',
+                            headers: {
+                                Authorization: `Bearer ${this.env.CF_TURN_API_TOKEN}`,
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({ ttl: 86400 })
+                        }
+                    );
+                    if (cfRes.ok) {
+                        const cfData = await cfRes.json();
+                        if (cfData && Array.isArray(cfData.iceServers)) {
+                            iceServers.push(...cfData.iceServers);
+                            hasTurn = true;
+                        }
+                    }
+                } catch (e) { /* fall through to static TURN or STUN */ }
+            }
+
+            // Option 2: Generic env-configured TURN (e.g. Metered, Twilio, Coturn)
             if (this.env && this.env.TURN_URLS && this.env.TURN_USERNAME && this.env.TURN_CREDENTIAL) {
                 const urls = String(this.env.TURN_URLS).split(',').map((u) => u.trim()).filter(Boolean);
                 if (urls.length) {
@@ -318,9 +345,10 @@ export class MentorConnectStore {
                         username: String(this.env.TURN_USERNAME),
                         credential: String(this.env.TURN_CREDENTIAL)
                     });
+                    hasTurn = true;
                 }
             }
-            return jsonResponse({ iceServers });
+            return jsonResponse({ iceServers, hasTurn });
         }
 
         if (path === '/api/ai/status' && method === 'GET') {

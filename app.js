@@ -3729,19 +3729,57 @@ function createCallPeer() {
     callPeer.onicecandidate = function (event) {
         if (event.candidate) sendCallSignal({ kind: 'ice', to: callPartnerId, from: currentUser.id, callId: callId, candidate: event.candidate });
     };
+    var iceReconnectAttempts = 0;
+    function setCallStatusText(text) {
+        var placeholder = document.getElementById('call-audio-placeholder');
+        if (placeholder) placeholder.textContent = text;
+    }
+    callPeer.oniceconnectionstatechange = function () {
+        if (!callPeer) return;
+        var state = callPeer.iceConnectionState;
+        if (state === 'checking') {
+            setCallStatusText('Connecting...');
+        } else if (state === 'connected' || state === 'completed') {
+            iceReconnectAttempts = 0;
+            if (callType === 'audio') setCallStatusText('Connected');
+        } else if (state === 'disconnected') {
+            setCallStatusText('Poor connection — reconnecting...');
+            // Adaptive quality: lower video bitrate/resolution on poor connections
+            if (callStream && callType === 'video') {
+                var vTrack = callStream.getVideoTracks()[0];
+                if (vTrack && typeof vTrack.applyConstraints === 'function') {
+                    vTrack.applyConstraints({ width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }).catch(function () {});
+                }
+            }
+            if (iceReconnectAttempts < 3) {
+                var delay = Math.pow(2, iceReconnectAttempts) * 1000;
+                iceReconnectAttempts++;
+                setTimeout(function () {
+                    if (callPeer && callPeer.iceConnectionState === 'disconnected' && typeof callPeer.restartIce === 'function') {
+                        callPeer.restartIce();
+                    }
+                }, delay);
+            }
+        } else if (state === 'failed') {
+            setCallStatusText('Reconnecting...');
+            if (iceReconnectAttempts < 3 && typeof callPeer.restartIce === 'function') {
+                iceReconnectAttempts++;
+                callPeer.restartIce();
+            } else {
+                if (typeof showToast === 'function') showToast('Network disconnected or TURN relay unreachable.', 'error');
+            }
+        }
+    };
     callPeer.onconnectionstatechange = function () {
         if (!callPeer) return;
-        var placeholder = document.getElementById('call-audio-placeholder');
         if (callPeer.connectionState === 'connected') {
             if (callRingTimeout) { clearTimeout(callRingTimeout); callRingTimeout = null; }
             startCallDurationTimer();
-            if (placeholder && callType === 'audio') {
-                placeholder.textContent = 'Audio connected';
-            }
+            if (callType === 'audio') setCallStatusText('Connected');
         }
         if (callPeer.connectionState === 'failed') {
             if (typeof callPeer.restartIce === 'function') callPeer.restartIce();
-            if (typeof showToast === 'function') showToast('Call connection unstable — retrying...', 'info');
+            if (typeof showToast === 'function') showToast('Connection lost — retrying...', 'info');
         }
         if (callPeer.connectionState === 'closed') endChatCall(true);
     };
