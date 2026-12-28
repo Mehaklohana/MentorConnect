@@ -1,0 +1,26 @@
+{
+  "appId": "com.mentorconnect.app",
+  "appName": "MentorConnect",
+  "webDir": "www",
+  "server": {
+    "url": "https://mentorconnect.YOUR_SUBDOMAIN.workers.dev",
+    "cleartext": false,
+    "allowNavigation": [
+      "*.workers.dev",
+      "*.metered.ca"
+    ]
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "backgroundColor": "#0F172A",
+      "showSpinner": false
+    }
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "automatic"
+  }
+}

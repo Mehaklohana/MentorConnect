@@ -8,7 +8,10 @@
     "dev": "node --watch server.js",
     "db:init": "psql \"$DATABASE_URL\" -f db/schema.sql",
     "cloudflare:dev": "wrangler dev",
-    "cloudflare:deploy": "wrangler deploy"
+    "cloudflare:deploy": "wrangler deploy",
+    "cap:sync": "npx cap sync",
+    "cap:android": "npx cap open android",
+    "cap:ios": "npx cap open ios"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
