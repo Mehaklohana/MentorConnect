@@ -83,7 +83,16 @@ function ucGetNotes() {
     try {
         var raw = localStorage.getItem(UC_NOTES_KEY);
         var list = raw ? JSON.parse(raw) : [];
-        return Array.isArray(list) ? list : [];
+        if (!Array.isArray(list)) return [];
+        var seen = {};
+        return list.filter(function (n) {
+            if (!n) return false;
+            var bucket = Math.floor(new Date(n.createdAt || 0).getTime() / 120000);
+            var key = (n.to || '') + '|' + (n.type || '') + '|' + (n.title || '') + '|' + (n.body || '') + '|' + bucket;
+            if (seen[key]) return false;
+            seen[key] = true;
+            return true;
+        });
     } catch (e) { return []; }
 }
 
@@ -127,7 +136,7 @@ function ucPushNotification(recipients, type, title, body) {
     targets.forEach(function (id) {
         var isDup = notes.some(function (n) {
             return n.to === id && n.type === (type || 'info') && n.title === (title || 'Notification') && n.body === (body || '') &&
-                (now - new Date(n.createdAt).getTime()) < 15000;
+                (now - new Date(n.createdAt).getTime()) < 120000;
         });
         if (isDup) return;
         added = true;
