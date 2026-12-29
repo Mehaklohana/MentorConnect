@@ -2521,10 +2521,10 @@
                 </div>
                 <div class="chat-header-actions">
                     <button type="button" class="chat-call-btn" onclick="startChatCall('audio')" title="Start audio call" aria-label="Start audio call">
-                        <span aria-hidden="true">🎧</span><span class="chat-call-label">Audio</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span class="chat-call-label">Audio</span>
                     </button>
                     <button type="button" class="chat-call-btn" onclick="startChatCall('video')" title="Start video call" aria-label="Start video call">
-                        <span aria-hidden="true">📹</span><span class="chat-call-label">Video</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg><span class="chat-call-label">Video</span>
                     </button>
                     <button class="btn btn-outline btn-sm" onclick="blockCurrentUser()" id="block-btn">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M4.93 4.93l14.14 14.14"/></svg>
@@ -2552,32 +2552,108 @@
 
     <!-- WEBRTC CALL PANEL -->
     <div id="call-panel" class="call-panel" aria-hidden="true">
-        <div class="call-panel-card">
+        <div class="call-panel-card" id="call-panel-card">
             <div class="call-panel-header">
-                <div>
-                    <span id="call-type-label">Video call</span>
-                    <span id="call-duration-label" style="margin-left:10px;font-size:12px;font-weight:600;color:#93c5fd;">00:00</span>
+                <div class="call-header-meta">
+                    <div class="call-header-topline">
+                        <span id="call-type-label">Video call</span>
+                        <span id="call-duration-label" class="call-duration-pill">00:00</span>
+                        <span id="call-quality-badge" class="call-quality-badge quality-good" title="Connection quality">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="20" x2="4" y2="16"/><line x1="10" y1="20" x2="10" y2="11"/><line x1="16" y1="20" x2="16" y2="7"/><line x1="22" y1="20" x2="22" y2="3"/></svg>
+                            <span id="call-quality-text">Good</span>
+                        </span>
+                        <span id="call-rec-badge" class="call-rec-badge" style="display:none;" title="Recording active">
+                            <span class="call-rec-dot" aria-hidden="true"></span>REC
+                        </span>
+                        <span id="call-share-locked-badge" class="call-lock-badge" style="display:none;" title="Screen sharing paused by mentor">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            Share locked
+                        </span>
+                    </div>
                     <h2 id="call-partner-label">Connecting...</h2>
                 </div>
-                <button type="button" class="call-close-btn" onclick="endChatCall()" aria-label="End call" title="End call">×</button>
+                <div class="call-header-controls">
+                    <button type="button" class="call-header-icon-btn" id="call-host-menu-btn" onclick="toggleHostControlsBar()" style="display:none;" aria-label="Host controls" title="Host controls">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    </button>
+                    <button type="button" class="call-header-icon-btn" id="call-maximize-btn" onclick="toggleCallMaximize()" aria-label="Maximize call view" title="Maximize">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                    </button>
+                    <button type="button" class="call-close-btn" onclick="endChatCall()" aria-label="End call" title="End call">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
             </div>
-            <div class="call-video-stage">
-                <video id="remote-call-video" autoplay playsinline></video>
-                <video id="local-call-video" autoplay muted playsinline></video>
-                <div id="call-audio-placeholder" class="call-audio-placeholder">Waiting for connection...</div>
+            <div id="call-host-bar" class="call-host-bar" style="display:none;">
+                <span class="call-host-bar-label">Host Controls</span>
+                <div class="call-host-bar-actions">
+                    <button type="button" class="call-host-btn" onclick="muteParticipantByHost()" id="call-host-mute-btn" title="Mute participant microphone">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                        <span>Mute Student</span>
+                    </button>
+                    <button type="button" class="call-host-btn" onclick="toggleHostLockScreenShare()" id="call-host-lock-share-btn" title="Pause or lock participant screen sharing">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        <span id="call-host-lock-share-label">Lock Share</span>
+                    </button>
+                    <button type="button" class="call-host-btn" onclick="toggleCallRecording()" id="call-record-btn" title="Record session locally">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
+                        <span id="call-record-label">Record</span>
+                    </button>
+                    <button type="button" class="call-host-btn call-host-end-btn" onclick="endChatCall(false, 'ended-by-host')" title="End session for both participants">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                        <span>End for Both</span>
+                    </button>
+                </div>
             </div>
-            <div class="call-panel-actions" style="display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:nowrap;">
+            <div class="call-body-layout">
+                <div class="call-video-stage" id="call-video-stage">
+                    <div id="call-share-banner" class="call-share-banner" style="display:none;">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        <span id="call-share-banner-text">Screen sharing active</span>
+                        <button type="button" class="call-banner-btn" onclick="swapCallStage()" title="Pin or swap view">Pin / Swap</button>
+                        <button type="button" class="call-banner-btn call-banner-stop" id="call-banner-stop-btn" onclick="stopCallScreenShare()" style="display:none;">Stop</button>
+                    </div>
+                    <video id="remote-call-video" autoplay playsinline></video>
+                    <video id="local-call-video" autoplay muted playsinline onclick="swapCallStage()" title="Click to pin or swap view"></video>
+                    <div id="call-audio-placeholder" class="call-audio-placeholder">Waiting for connection...</div>
+                </div>
+                <aside id="call-chat-drawer" class="call-chat-drawer" aria-hidden="true">
+                    <div class="call-chat-drawer-header">
+                        <span>In-Call Chat</span>
+                        <button type="button" class="call-header-icon-btn" onclick="toggleCallChat(false)" aria-label="Close in-call chat">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </div>
+                    <div id="call-chat-messages" class="call-chat-messages">
+                        <p class="call-chat-empty">Send links or notes during the call.</p>
+                    </div>
+                    <form onsubmit="sendInCallChatMessage(event)" class="call-chat-form">
+                        <input type="text" id="call-chat-input" placeholder="Send a link or note..." autocomplete="off" maxlength="1000">
+                        <button type="submit" class="call-chat-send-btn" aria-label="Send message">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                        </button>
+                    </form>
+                </aside>
+            </div>
+            <div class="call-panel-actions" id="call-panel-actions">
                 <button type="button" class="chat-call-btn call-icon-btn" onclick="toggleCallMute()" id="call-mute-btn" aria-label="Mute microphone" title="Mute">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                 </button>
                 <button type="button" class="chat-call-btn call-icon-btn" onclick="toggleCallCamera()" id="call-camera-btn" aria-label="Toggle camera" title="Camera">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
                 </button>
                 <button type="button" class="chat-call-btn call-icon-btn" onclick="switchCallCamera()" id="call-switch-camera-btn" style="display:none;" aria-label="Switch camera" title="Flip camera">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><polyline points="16 17 21 12 16 7"/><polyline points="8 7 3 12 8 17"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><polyline points="16 17 21 12 16 7"/><polyline points="8 7 3 12 8 17"/></svg>
+                </button>
+                <button type="button" class="chat-call-btn call-icon-btn" onclick="toggleCallScreenShare()" id="call-share-btn" aria-label="Share screen" title="Share screen">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><polyline points="9 10 12 7 15 10"/><line x1="12" y1="7" x2="12" y2="14"/></svg>
+                </button>
+                <button type="button" class="chat-call-btn call-icon-btn call-chat-toggle-btn" onclick="toggleCallChat()" id="call-chat-btn" aria-label="Toggle in-call chat" title="In-call chat">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    <span id="call-chat-unread" class="call-chat-unread" style="display:none;">0</span>
                 </button>
                 <button type="button" class="chat-call-btn call-icon-btn call-end-btn" onclick="endChatCall()" aria-label="End call" title="End call">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
                 </button>
             </div>
         </div>

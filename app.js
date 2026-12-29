@@ -3521,6 +3521,7 @@ let callPeer = null;
 let callStream = null;
 let callId = null;
 let callPartnerId = null;
+let callPartnerName = 'Participant';
 let callType = 'video';
 let callMuted = false;
 let callChannel = null;
@@ -3534,6 +3535,29 @@ let pendingIncomingOffer = null;
 let seenCallOffers = {};
 let callSignalCursor = 0;
 let callSignalPollTimer = null;
+let callScreenStream = null;
+let callScreenAudioSender = null;
+let callIsSharingScreen = false;
+let callRemoteSharingScreen = false;
+let callShareLocked = false;
+let callStageSwapped = false;
+let callIsMaximized = false;
+let callDataChannel = null;
+let callChatOpen = false;
+let callChatUnread = 0;
+let callSeenChatIds = {};
+let callStatsInterval = null;
+let callAudioAnalyserInterval = null;
+let callAudioCtx = null;
+let callMediaRecorder = null;
+let callRecordChunks = [];
+let callIsRecording = false;
+let callRemoteRecording = false;
+let callPoorQualityStreak = 0;
+let callAutoAudioDowngraded = false;
+let callRenegotiating = false;
+let callNetworkListenerBound = false;
+let callPrevStats = { bytesRecv: 0, packetsLost: 0, packetsRecv: 0 };
 
 function getCallChannel() {
     if (callChannel || typeof BroadcastChannel === 'undefined') return callChannel;
@@ -3605,10 +3629,72 @@ function stopCallDurationTimer() {
     if (el) el.textContent = '00:00';
 }
 
+function resetCallCollabState() {
+    callIsSharingScreen = false;
+    callRemoteSharingScreen = false;
+    callShareLocked = false;
+    callStageSwapped = false;
+    callIsMaximized = false;
+    callChatOpen = false;
+    callChatUnread = 0;
+    callSeenChatIds = {};
+    callIsRecording = false;
+    callRemoteRecording = false;
+    callPoorQualityStreak = 0;
+    callAutoAudioDowngraded = false;
+    callRenegotiating = false;
+    callScreenAudioSender = null;
+    callPrevStats = { bytesRecv: 0, packetsLost: 0, packetsRecv: 0 };
+
+    var panel = document.getElementById('call-panel');
+    if (panel) panel.classList.remove('is-maximized');
+    var card = document.getElementById('call-panel-card');
+    if (card) card.classList.remove('has-chat', 'is-screen-sharing');
+    var stage = document.getElementById('call-video-stage');
+    if (stage) stage.classList.remove('is-screen-sharing', 'is-swapped');
+    var drawer = document.getElementById('call-chat-drawer');
+    if (drawer) {
+        drawer.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+    }
+    var chatList = document.getElementById('call-chat-messages');
+    if (chatList) chatList.innerHTML = '<p class="call-chat-empty">Send links or notes during the call.</p>';
+    updateCallChatUnreadBadge();
+    var hostBar = document.getElementById('call-host-bar');
+    if (hostBar) hostBar.style.display = 'none';
+    var hostBtn = document.getElementById('call-host-menu-btn');
+    if (hostBtn) hostBtn.classList.remove('is-active');
+    var lockBtn = document.getElementById('call-host-lock-share-btn');
+    if (lockBtn) lockBtn.classList.remove('is-active');
+    var lockLabel = document.getElementById('call-host-lock-share-label');
+    if (lockLabel) lockLabel.textContent = 'Lock Share';
+    var lockBadge = document.getElementById('call-share-locked-badge');
+    if (lockBadge) lockBadge.style.display = 'none';
+    var recBadge = document.getElementById('call-rec-badge');
+    if (recBadge) recBadge.style.display = 'none';
+    var recLabel = document.getElementById('call-record-label');
+    if (recLabel) recLabel.textContent = 'Record';
+    var recBtn = document.getElementById('call-record-btn');
+    if (recBtn) recBtn.classList.remove('is-active');
+    var shareBtn = document.getElementById('call-share-btn');
+    if (shareBtn) {
+        shareBtn.classList.remove('is-active');
+        shareBtn.disabled = false;
+    }
+    var muteBtn = document.getElementById('call-mute-btn');
+    if (muteBtn) muteBtn.classList.remove('is-muted');
+    var camBtn = document.getElementById('call-camera-btn');
+    if (camBtn) camBtn.classList.remove('is-off');
+    updateCallQualityBadge('good');
+    updateScreenShareStageUI();
+}
+
 function showCallPanel(type, partner) {
     callType = type;
+    callPartnerName = ((partner.firstName || '') + ' ' + (partner.lastName || '')).trim() || 'Participant';
+    resetCallCollabState();
     document.getElementById('call-type-label').textContent = type === 'audio' ? 'Audio call' : 'Video call';
-    document.getElementById('call-partner-label').textContent = partner.firstName + ' ' + partner.lastName;
+    document.getElementById('call-partner-label').textContent = callPartnerName;
     var placeholder = document.getElementById('call-audio-placeholder');
     if (placeholder) {
         placeholder.textContent = 'Connecting...';
@@ -3619,6 +3705,11 @@ function showCallPanel(type, partner) {
     document.getElementById('call-camera-btn').style.display = type === 'audio' ? 'none' : '';
     var flipBtn = document.getElementById('call-switch-camera-btn');
     if (flipBtn) flipBtn.style.display = type === 'audio' ? 'none' : '';
+    var hostBtn = document.getElementById('call-host-menu-btn');
+    if (hostBtn) {
+        var isMentor = typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'mentor';
+        hostBtn.style.display = isMentor ? '' : 'none';
+    }
 }
 
 function startLocalCallMedia(type) {
@@ -3675,10 +3766,12 @@ function flushPendingIceCandidates() {
 }
 
 let cachedIceServers = null;
+let cachedIceHasTurn = false;
 function loadIceServers() {
-    if (cachedIceServers) return Promise.resolve(cachedIceServers);
+    if (cachedIceServers && cachedIceHasTurn) return Promise.resolve(cachedIceServers);
     if (window.MENTORCONNECT_ICE_SERVERS) {
         cachedIceServers = window.MENTORCONNECT_ICE_SERVERS;
+        cachedIceHasTurn = true;
         return Promise.resolve(cachedIceServers);
     }
     var fallback = [
@@ -3692,6 +3785,7 @@ function loadIceServers() {
     }
     return fetch('/api/calls/ice').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         cachedIceServers = (d && Array.isArray(d.iceServers) && d.iceServers.length) ? d.iceServers : fallback;
+        cachedIceHasTurn = Boolean(d && d.hasTurn);
         return cachedIceServers;
     }).catch(function () {
         cachedIceServers = fallback;
@@ -3699,16 +3793,157 @@ function loadIceServers() {
     });
 }
 
-function createCallPeer() {
+function setupCallDataChannel(channel) {
+    if (!channel) return;
+    callDataChannel = channel;
+    channel.onmessage = function (event) {
+        try {
+            var payload = JSON.parse(event.data || '{}');
+            handleCollabEvent(payload);
+        } catch (e) {}
+    };
+}
+
+function sendCollabEvent(payload) {
+    if (!callId || !currentUser) return;
+    var msg = Object.assign({ callId: callId, from: currentUser.id }, payload);
+    var sentOverDc = false;
+    if (callDataChannel && callDataChannel.readyState === 'open') {
+        try {
+            callDataChannel.send(JSON.stringify(msg));
+            sentOverDc = true;
+        } catch (e) {}
+    }
+    if (!sentOverDc || msg.kind === 'host-mute' || msg.kind === 'host-lock-share') {
+        sendCallSignal({
+            kind: 'collab',
+            to: callPartnerId,
+            from: currentUser.id,
+            callId: callId,
+            payload: msg
+        });
+    }
+}
+
+function handleCollabEvent(msg) {
+    if (!msg || !msg.kind || (msg.callId && msg.callId !== callId)) return;
+    if (msg.kind === 'chat') {
+        appendInCallChatMessage(msg, false);
+    } else if (msg.kind === 'screen-share-start') {
+        callRemoteSharingScreen = true;
+        updateScreenShareStageUI();
+        if (typeof showToast === 'function') showToast(callPartnerName + ' started screen sharing.', 'info');
+    } else if (msg.kind === 'screen-share-stop') {
+        callRemoteSharingScreen = false;
+        updateScreenShareStageUI();
+    } else if (msg.kind === 'host-mute') {
+        if (callStream) {
+            callMuted = true;
+            callStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+            var btn = document.getElementById('call-mute-btn');
+            if (btn) {
+                btn.classList.add('is-muted');
+                btn.setAttribute('aria-pressed', 'true');
+                btn.title = 'Unmute';
+            }
+            if (typeof showToast === 'function') showToast('The mentor muted your microphone.', 'info');
+        }
+    } else if (msg.kind === 'host-lock-share') {
+        callShareLocked = Boolean(msg.locked);
+        var lockBadge = document.getElementById('call-share-locked-badge');
+        if (lockBadge) lockBadge.style.display = callShareLocked ? 'inline-flex' : 'none';
+        var shareBtn = document.getElementById('call-share-btn');
+        if (shareBtn && (!currentUser || currentUser.role !== 'mentor')) {
+            shareBtn.disabled = callShareLocked;
+        }
+        if (callShareLocked && callIsSharingScreen) {
+            stopCallScreenShare(true);
+            if (typeof showToast === 'function') showToast('Screen sharing was paused by the mentor.', 'info');
+        } else if (typeof showToast === 'function') {
+            showToast(callShareLocked ? 'Mentor locked screen sharing.' : 'Mentor unlocked screen sharing.', 'info');
+        }
+    } else if (msg.kind === 'recording-state') {
+        callRemoteRecording = Boolean(msg.recording);
+        updateCallRecordingBadge();
+        if (callRemoteRecording && typeof showToast === 'function') {
+            showToast('Session recording started.', 'info');
+        }
+    }
+}
+
+function renegotiateCall(iceRestart) {
+    if (!callPeer || callRenegotiating || !callPartnerId || !callId) return Promise.resolve();
+    if (callPeer.signalingState !== 'stable') return Promise.resolve();
+    callRenegotiating = true;
+    return callPeer.createOffer(iceRestart ? { iceRestart: true } : undefined).then(function (offer) {
+        return callPeer.setLocalDescription(offer);
+    }).then(function () {
+        sendCallSignal({
+            kind: 'renegotiate',
+            to: callPartnerId,
+            from: currentUser.id,
+            callId: callId,
+            offer: callPeer.localDescription
+        });
+    }).catch(function () {}).finally(function () {
+        callRenegotiating = false;
+    });
+}
+
+function onCallNetworkChange() {
+    if (!callPeer || !callId) return;
+    if (navigator.onLine === false) {
+        var placeholder = document.getElementById('call-audio-placeholder');
+        if (placeholder) {
+            placeholder.textContent = 'Offline — waiting for network...';
+            placeholder.style.display = 'flex';
+        }
+        updateCallQualityBadge('poor');
+        return;
+    }
+    if (typeof showToast === 'function') showToast('Network changed — reconnecting call...', 'info');
+    renegotiateCall(true);
+}
+
+function bindCallNetworkListeners() {
+    if (callNetworkListenerBound) return;
+    callNetworkListenerBound = true;
+    window.addEventListener('online', onCallNetworkChange);
+    window.addEventListener('offline', onCallNetworkChange);
+    if (navigator.connection && typeof navigator.connection.addEventListener === 'function') {
+        navigator.connection.addEventListener('change', onCallNetworkChange);
+    }
+}
+
+function unbindCallNetworkListeners() {
+    if (!callNetworkListenerBound) return;
+    callNetworkListenerBound = false;
+    window.removeEventListener('online', onCallNetworkChange);
+    window.removeEventListener('offline', onCallNetworkChange);
+    if (navigator.connection && typeof navigator.connection.removeEventListener === 'function') {
+        navigator.connection.removeEventListener('change', onCallNetworkChange);
+    }
+}
+
+function createCallPeer(isOfferer) {
     callRemoteDescSet = false;
     callPeer = new RTCPeerConnection({
         iceCandidatePoolSize: 10,
+        bundlePolicy: 'max-bundle',
+        rtcpMuxPolicy: 'require',
         iceServers: cachedIceServers || window.MENTORCONNECT_ICE_SERVERS || [
             { urls: 'stun:stun.cloudflare.com:3478' },
             { urls: 'stun:stun.l.google.com:19302' },
             { urls: 'stun:stun1.l.google.com:19302' }
         ]
     });
+    if (isOfferer) {
+        setupCallDataChannel(callPeer.createDataChannel('mentorconnect-collab', { ordered: true }));
+    } else {
+        callPeer.ondatachannel = function (event) {
+            setupCallDataChannel(event.channel);
+        };
+    }
     callStream.getTracks().forEach(function (track) { callPeer.addTrack(track, callStream); });
     callPeer.ontrack = function (event) {
         var video = document.getElementById('remote-call-video');
@@ -3718,13 +3953,14 @@ function createCallPeer() {
         }
         var placeholder = document.getElementById('call-audio-placeholder');
         if (placeholder) {
-            if (callType === 'audio') {
+            if (callType === 'audio' && !callRemoteSharingScreen && !callIsSharingScreen) {
                 placeholder.textContent = 'Audio connected';
                 placeholder.style.display = 'flex';
             } else {
                 placeholder.style.display = 'none';
             }
         }
+        startCallMonitors();
     };
     callPeer.onicecandidate = function (event) {
         if (event.candidate) sendCallSignal({ kind: 'ice', to: callPartnerId, from: currentUser.id, callId: callId, candidate: event.candidate });
@@ -3741,30 +3977,27 @@ function createCallPeer() {
             setCallStatusText('Connecting...');
         } else if (state === 'connected' || state === 'completed') {
             iceReconnectAttempts = 0;
-            if (callType === 'audio') setCallStatusText('Connected');
+            updateCallQualityBadge('good');
+            if (callType === 'audio' && !callRemoteSharingScreen) setCallStatusText('Connected');
         } else if (state === 'disconnected') {
             setCallStatusText('Poor connection — reconnecting...');
-            // Adaptive quality: lower video bitrate/resolution on poor connections
-            if (callStream && callType === 'video') {
-                var vTrack = callStream.getVideoTracks()[0];
-                if (vTrack && typeof vTrack.applyConstraints === 'function') {
-                    vTrack.applyConstraints({ width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }).catch(function () {});
-                }
-            }
+            updateCallQualityBadge('poor');
+            applyAdaptiveVideoQuality('poor');
             if (iceReconnectAttempts < 3) {
                 var delay = Math.pow(2, iceReconnectAttempts) * 1000;
                 iceReconnectAttempts++;
                 setTimeout(function () {
-                    if (callPeer && callPeer.iceConnectionState === 'disconnected' && typeof callPeer.restartIce === 'function') {
-                        callPeer.restartIce();
+                    if (callPeer && callPeer.iceConnectionState === 'disconnected') {
+                        renegotiateCall(true);
                     }
                 }, delay);
             }
         } else if (state === 'failed') {
             setCallStatusText('Reconnecting...');
-            if (iceReconnectAttempts < 3 && typeof callPeer.restartIce === 'function') {
+            updateCallQualityBadge('poor');
+            if (iceReconnectAttempts < 3) {
                 iceReconnectAttempts++;
-                callPeer.restartIce();
+                renegotiateCall(true);
             } else {
                 if (typeof showToast === 'function') showToast('Network disconnected or TURN relay unreachable.', 'error');
             }
@@ -3775,14 +4008,16 @@ function createCallPeer() {
         if (callPeer.connectionState === 'connected') {
             if (callRingTimeout) { clearTimeout(callRingTimeout); callRingTimeout = null; }
             startCallDurationTimer();
-            if (callType === 'audio') setCallStatusText('Connected');
+            startCallMonitors();
+            if (callType === 'audio' && !callRemoteSharingScreen) setCallStatusText('Connected');
         }
         if (callPeer.connectionState === 'failed') {
-            if (typeof callPeer.restartIce === 'function') callPeer.restartIce();
+            renegotiateCall(true);
             if (typeof showToast === 'function') showToast('Connection lost — retrying...', 'info');
         }
         if (callPeer.connectionState === 'closed') endChatCall(true);
     };
+    bindCallNetworkListeners();
 }
 
 function startSessionCall(partnerId, type) {
@@ -3804,7 +4039,7 @@ function startChatCall(type) {
     callId = currentUser.id + '-' + partner.id + '-' + Date.now();
     showCallPanel(type, partner);
     Promise.all([loadIceServers(), startLocalCallMedia(type)]).then(function () {
-        createCallPeer();
+        createCallPeer(true);
         return callPeer.createOffer();
     }).then(function (offer) {
         return callPeer.setLocalDescription(offer);
@@ -3830,13 +4065,30 @@ function handleCallSignal(signal) {
     var isForMe = signal.to === currentUser.id || (myEmail && (signal.to === myEmail || signal.toEmail === myEmail));
     if (!isForMe) return;
     if (signal.kind === 'hangup' && signal.callId === callId) {
-        if (typeof showToast === 'function') showToast('Call ended.', 'info');
+        var endMsg = signal.reason === 'ended-by-host' ? 'Session ended by mentor.' : 'Call ended.';
+        if (typeof showToast === 'function') showToast(endMsg, 'info');
         endChatCall(true);
         return;
     }
     if (signal.kind === 'reject' && signal.callId === callId) {
         if (typeof showToast === 'function') showToast('Call declined.', 'info');
         endChatCall(true);
+        return;
+    }
+    if (signal.kind === 'collab' && signal.callId === callId) {
+        handleCollabEvent(signal.payload);
+        return;
+    }
+    if (signal.kind === 'renegotiate' && signal.callId === callId && callPeer) {
+        callPeer.setRemoteDescription(signal.offer).then(function () {
+            callRemoteDescSet = true;
+            flushPendingIceCandidates();
+            return callPeer.createAnswer();
+        }).then(function (answer) {
+            return callPeer.setLocalDescription(answer);
+        }).then(function () {
+            sendCallSignal({ kind: 'answer', to: callPartnerId, from: currentUser.id, callId: callId, answer: callPeer.localDescription });
+        }).catch(function () {});
         return;
     }
     if (signal.kind === 'answer' && signal.callId === callId && callPeer) {
@@ -3887,7 +4139,7 @@ function acceptIncomingCall() {
     pendingIceCandidates = [];
     showCallPanel(callType, partner);
     Promise.all([loadIceServers(), startLocalCallMedia(callType)]).then(function () {
-        createCallPeer();
+        createCallPeer(false);
         return callPeer.setRemoteDescription(signal.offer);
     }).then(function () {
         callRemoteDescSet = true;
@@ -3960,13 +4212,505 @@ function toggleCallCamera() {
     }
 }
 
-function endChatCall(silent) {
+function updateScreenShareStageUI() {
+    var stage = document.getElementById('call-video-stage');
+    var card = document.getElementById('call-panel-card');
+    var banner = document.getElementById('call-share-banner');
+    var bannerText = document.getElementById('call-share-banner-text');
+    var stopBtn = document.getElementById('call-banner-stop-btn');
+    var shareBtn = document.getElementById('call-share-btn');
+    var placeholder = document.getElementById('call-audio-placeholder');
+    var anySharing = callIsSharingScreen || callRemoteSharingScreen;
+
+    if (stage) {
+        stage.classList.toggle('is-screen-sharing', anySharing);
+        stage.classList.toggle('is-swapped', callStageSwapped);
+    }
+    if (card) card.classList.toggle('is-screen-sharing', anySharing);
+    if (shareBtn) {
+        shareBtn.classList.toggle('is-active', callIsSharingScreen);
+        shareBtn.title = callIsSharingScreen ? 'Stop sharing screen' : 'Share screen';
+    }
+    if (banner) {
+        banner.style.display = anySharing ? 'inline-flex' : 'none';
+        if (bannerText) {
+            bannerText.textContent = callIsSharingScreen
+                ? 'You are sharing your screen'
+                : (callPartnerName + ' is sharing their screen');
+        }
+        if (stopBtn) stopBtn.style.display = callIsSharingScreen ? 'inline-flex' : 'none';
+    }
+    if (placeholder && callRemoteSharingScreen) {
+        placeholder.style.display = 'none';
+    }
+}
+
+function toggleCallScreenShare() {
+    if (callIsSharingScreen) {
+        stopCallScreenShare(false);
+    } else {
+        startCallScreenShare();
+    }
+}
+
+function startCallScreenShare() {
+    if (!callPeer || !callId) return;
+    if (callShareLocked && (!currentUser || currentUser.role !== 'mentor')) {
+        if (typeof showToast === 'function') showToast('Screen sharing is currently locked by the mentor.', 'info');
+        return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+        if (typeof showToast === 'function') showToast('Screen sharing is not supported on this browser or device.', 'info');
+        return;
+    }
+    navigator.mediaDevices.getDisplayMedia({
+        video: { cursor: 'always', displaySurface: 'monitor' },
+        audio: true
+    }).catch(function () {
+        return navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    }).then(function (screenStream) {
+        var screenTrack = screenStream.getVideoTracks()[0];
+        if (!screenTrack) return;
+        callScreenStream = screenStream;
+        callIsSharingScreen = true;
+
+        var videoSender = callPeer.getSenders().find(function (s) { return s.track && s.track.kind === 'video'; });
+        var needRenegotiate = false;
+        if (videoSender) {
+            videoSender.replaceTrack(screenTrack).catch(function () {});
+        } else {
+            callPeer.addTrack(screenTrack, screenStream);
+            needRenegotiate = true;
+        }
+
+        var screenAudio = screenStream.getAudioTracks()[0];
+        if (screenAudio) {
+            try {
+                callScreenAudioSender = callPeer.addTrack(screenAudio, screenStream);
+                needRenegotiate = true;
+            } catch (e) {}
+        }
+
+        var localVid = document.getElementById('local-call-video');
+        if (localVid) {
+            localVid.srcObject = screenStream;
+            localVid.style.display = 'block';
+            localVid.play().catch(function () {});
+        }
+
+        screenTrack.onended = function () {
+            if (callIsSharingScreen) stopCallScreenShare(false);
+        };
+
+        if (needRenegotiate) renegotiateCall(false);
+        sendCollabEvent({ kind: 'screen-share-start' });
+        updateScreenShareStageUI();
+    }).catch(function (err) {
+        if (err && err.name !== 'AbortError' && err.name !== 'NotAllowedError') {
+            if (typeof showToast === 'function') showToast('Could not start screen sharing.', 'error');
+        }
+    });
+}
+
+function stopCallScreenShare(silent) {
+    if (!callIsSharingScreen && !callScreenStream) return;
+    callIsSharingScreen = false;
+
+    if (callScreenAudioSender && callPeer) {
+        try { callPeer.removeTrack(callScreenAudioSender); } catch (e) {}
+        callScreenAudioSender = null;
+    }
+
+    if (callScreenStream) {
+        callScreenStream.getTracks().forEach(function (t) { t.stop(); });
+        callScreenStream = null;
+    }
+
+    var camTrack = callStream ? callStream.getVideoTracks()[0] : null;
+    if (callPeer) {
+        var videoSender = callPeer.getSenders().find(function (s) { return s.track && s.track.kind === 'video'; });
+        if (videoSender) {
+            videoSender.replaceTrack(camTrack || null).catch(function () {});
+        }
+    }
+
+    var localVid = document.getElementById('local-call-video');
+    if (localVid) {
+        localVid.srcObject = callStream || null;
+        localVid.style.display = (callType === 'video' && camTrack) ? 'block' : 'none';
+    }
+    if (!silent) sendCollabEvent({ kind: 'screen-share-stop' });
+    updateScreenShareStageUI();
+}
+
+function swapCallStage() {
+    callStageSwapped = !callStageSwapped;
+    updateScreenShareStageUI();
+}
+
+function toggleCallMaximize() {
+    callIsMaximized = !callIsMaximized;
+    var panel = document.getElementById('call-panel');
+    if (panel) panel.classList.toggle('is-maximized', callIsMaximized);
+    var btn = document.getElementById('call-maximize-btn');
+    if (btn) btn.classList.toggle('is-active', callIsMaximized);
+}
+
+function toggleCallChat(forceState) {
+    callChatOpen = typeof forceState === 'boolean' ? forceState : !callChatOpen;
+    var drawer = document.getElementById('call-chat-drawer');
+    var card = document.getElementById('call-panel-card');
+    var btn = document.getElementById('call-chat-btn');
+    if (drawer) {
+        drawer.classList.toggle('open', callChatOpen);
+        drawer.setAttribute('aria-hidden', callChatOpen ? 'false' : 'true');
+    }
+    if (card) card.classList.toggle('has-chat', callChatOpen);
+    if (btn) btn.classList.toggle('is-active', callChatOpen);
+    if (callChatOpen) {
+        callChatUnread = 0;
+        updateCallChatUnreadBadge();
+        var input = document.getElementById('call-chat-input');
+        if (input) setTimeout(function () { input.focus(); }, 60);
+    }
+}
+
+function updateCallChatUnreadBadge() {
+    var badge = document.getElementById('call-chat-unread');
+    if (!badge) return;
+    badge.style.display = callChatUnread > 0 ? 'inline-flex' : 'none';
+    badge.textContent = callChatUnread > 9 ? '9+' : String(callChatUnread);
+}
+
+function escapeCallHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function linkifyCallText(str) {
+    var escaped = escapeCallHtml(str);
+    return escaped.replace(/(https?:\/\/[^\s<]+)/g, function (url) {
+        return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
+    });
+}
+
+function appendInCallChatMessage(msg, isSelf) {
+    if (!msg || !msg.id || callSeenChatIds[msg.id]) return;
+    callSeenChatIds[msg.id] = true;
+    var list = document.getElementById('call-chat-messages');
+    if (!list) return;
+    var empty = list.querySelector('.call-chat-empty');
+    if (empty) empty.remove();
+
+    var bubble = document.createElement('div');
+    bubble.className = 'call-chat-msg ' + (isSelf ? 'sent' : 'received');
+    var timeStr = new Date(msg.at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    bubble.innerHTML = '<div>' + linkifyCallText(msg.text || '') + '</div><span class="call-chat-msg-meta">' + escapeCallHtml(isSelf ? 'You' : (msg.senderName || callPartnerName)) + ' · ' + timeStr + '</span>';
+    list.appendChild(bubble);
+    list.scrollTop = list.scrollHeight;
+
+    if (!isSelf && !callChatOpen) {
+        callChatUnread++;
+        updateCallChatUnreadBadge();
+    }
+}
+
+function sendInCallChatMessage(event) {
+    if (event) event.preventDefault();
+    var input = document.getElementById('call-chat-input');
+    if (!input) return;
+    var text = input.value.trim();
+    if (!text || !callId || !currentUser) return;
+    input.value = '';
+    var msg = {
+        kind: 'chat',
+        id: 'cc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        text: text,
+        senderName: ((currentUser.firstName || '') + ' ' + (currentUser.lastName || '')).trim() || 'User',
+        at: Date.now()
+    };
+    appendInCallChatMessage(msg, true);
+    sendCollabEvent(msg);
+}
+
+function toggleHostControlsBar() {
+    if (!currentUser || currentUser.role !== 'mentor') return;
+    var bar = document.getElementById('call-host-bar');
+    var btn = document.getElementById('call-host-menu-btn');
+    if (!bar) return;
+    var open = bar.style.display === 'none';
+    bar.style.display = open ? 'flex' : 'none';
+    if (btn) btn.classList.toggle('is-active', open);
+}
+
+function muteParticipantByHost() {
+    if (!currentUser || currentUser.role !== 'mentor' || !callPeer) return;
+    sendCollabEvent({ kind: 'host-mute' });
+    if (typeof showToast === 'function') showToast('Mute request sent to participant.', 'info');
+}
+
+function toggleHostLockScreenShare() {
+    if (!currentUser || currentUser.role !== 'mentor' || !callPeer) return;
+    callShareLocked = !callShareLocked;
+    var btn = document.getElementById('call-host-lock-share-btn');
+    var label = document.getElementById('call-host-lock-share-label');
+    if (btn) btn.classList.toggle('is-active', callShareLocked);
+    if (label) label.textContent = callShareLocked ? 'Unlock Share' : 'Lock Share';
+    sendCollabEvent({ kind: 'host-lock-share', locked: callShareLocked });
+}
+
+function updateCallRecordingBadge() {
+    var badge = document.getElementById('call-rec-badge');
+    if (badge) badge.style.display = (callIsRecording || callRemoteRecording) ? 'inline-flex' : 'none';
+}
+
+function toggleCallRecording() {
+    if (callIsRecording) {
+        stopCallRecording();
+        return;
+    }
+    if (typeof MediaRecorder === 'undefined' || !callPeer) {
+        if (typeof showToast === 'function') showToast('Recording is not supported in this browser.', 'info');
+        return;
+    }
+    try {
+        var tracks = [];
+        var remoteVid = document.getElementById('remote-call-video');
+        if (remoteVid && remoteVid.srcObject) {
+            remoteVid.srcObject.getVideoTracks().forEach(function (t) { tracks.push(t); });
+            remoteVid.srcObject.getAudioTracks().forEach(function (t) { tracks.push(t); });
+        }
+        if (callStream) {
+            if (!tracks.some(function (t) { return t.kind === 'video'; })) {
+                callStream.getVideoTracks().forEach(function (t) { tracks.push(t); });
+            }
+            callStream.getAudioTracks().forEach(function (t) { tracks.push(t); });
+        }
+        if (!tracks.length) {
+            if (typeof showToast === 'function') showToast('No active media tracks to record yet.', 'info');
+            return;
+        }
+        var recStream = new MediaStream(tracks);
+        callRecordChunks = [];
+        callMediaRecorder = new MediaRecorder(recStream);
+        callMediaRecorder.ondataavailable = function (e) {
+            if (e.data && e.data.size > 0) callRecordChunks.push(e.data);
+        };
+        callMediaRecorder.onstop = function () {
+            if (callRecordChunks.length) {
+                var blob = new Blob(callRecordChunks, { type: callMediaRecorder.mimeType || 'video/webm' });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = 'mentorconnect-session-' + Date.now() + '.webm';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+            }
+            callRecordChunks = [];
+            callMediaRecorder = null;
+        };
+        callMediaRecorder.start(1000);
+        callIsRecording = true;
+        var btn = document.getElementById('call-record-btn');
+        var label = document.getElementById('call-record-label');
+        if (btn) btn.classList.add('is-active');
+        if (label) label.textContent = 'Stop Rec';
+        updateCallRecordingBadge();
+        sendCollabEvent({ kind: 'recording-state', recording: true });
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('Could not start recording.', 'error');
+    }
+}
+
+function stopCallRecording() {
+    if (!callIsRecording) return;
+    callIsRecording = false;
+    if (callMediaRecorder && callMediaRecorder.state !== 'inactive') {
+        try { callMediaRecorder.stop(); } catch (e) {}
+    }
+    var btn = document.getElementById('call-record-btn');
+    var label = document.getElementById('call-record-label');
+    if (btn) btn.classList.remove('is-active');
+    if (label) label.textContent = 'Record';
+    updateCallRecordingBadge();
+    if (callPeer) sendCollabEvent({ kind: 'recording-state', recording: false });
+}
+
+function updateCallQualityBadge(tier) {
+    var badge = document.getElementById('call-quality-badge');
+    var text = document.getElementById('call-quality-text');
+    if (!badge || !text) return;
+    badge.classList.remove('quality-good', 'quality-fair', 'quality-poor');
+    if (tier === 'poor') {
+        badge.classList.add('quality-poor');
+        text.textContent = 'Poor';
+    } else if (tier === 'fair') {
+        badge.classList.add('quality-fair');
+        text.textContent = 'Fair';
+    } else {
+        badge.classList.add('quality-good');
+        text.textContent = 'Good';
+    }
+}
+
+function applyAdaptiveVideoQuality(tier) {
+    if (!callPeer || callType !== 'video' || callIsSharingScreen) return;
+    var videoSender = callPeer.getSenders().find(function (s) { return s.track && s.track.kind === 'video'; });
+    if (videoSender && typeof videoSender.getParameters === 'function' && typeof videoSender.setParameters === 'function') {
+        try {
+            var params = videoSender.getParameters();
+            if (params && Array.isArray(params.encodings) && params.encodings.length) {
+                if (tier === 'poor') {
+                    params.encodings[0].maxBitrate = 220000;
+                    params.encodings[0].scaleResolutionDownBy = 2;
+                } else if (tier === 'fair') {
+                    params.encodings[0].maxBitrate = 550000;
+                    params.encodings[0].scaleResolutionDownBy = 1.5;
+                } else {
+                    delete params.encodings[0].maxBitrate;
+                    params.encodings[0].scaleResolutionDownBy = 1;
+                }
+                videoSender.setParameters(params).catch(function () {});
+            }
+        } catch (e) {}
+    }
+    if (callStream) {
+        var vTrack = callStream.getVideoTracks()[0];
+        if (vTrack && typeof vTrack.applyConstraints === 'function') {
+            if (tier === 'poor') {
+                vTrack.applyConstraints({ width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }).catch(function () {});
+            } else if (tier === 'good') {
+                vTrack.applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }).catch(function () {});
+            }
+        }
+    }
+}
+
+function startCallMonitors() {
+    if (!callStatsInterval && callPeer && typeof callPeer.getStats === 'function') {
+        callStatsInterval = setInterval(function () {
+            if (!callPeer || callPeer.connectionState === 'closed') return;
+            callPeer.getStats().then(function (stats) {
+                var rttMs = 0;
+                var lostDelta = 0;
+                var recvDelta = 0;
+                stats.forEach(function (report) {
+                    if (report.type === 'candidate-pair' && report.state === 'succeeded' && typeof report.currentRoundTripTime === 'number') {
+                        rttMs = Math.round(report.currentRoundTripTime * 1000);
+                    }
+                    if (report.type === 'inbound-rtp' && !report.isRemote) {
+                        var lost = report.packetsLost || 0;
+                        var recv = report.packetsReceived || 0;
+                        lostDelta += Math.max(0, lost - callPrevStats.packetsLost);
+                        recvDelta += Math.max(0, recv - callPrevStats.packetsRecv);
+                        callPrevStats.packetsLost = lost;
+                        callPrevStats.packetsRecv = recv;
+                    }
+                });
+                var totalPkts = lostDelta + recvDelta;
+                var lossRate = totalPkts > 10 ? (lostDelta / totalPkts) : 0;
+                var tier = 'good';
+                if (rttMs > 450 || lossRate > 0.08) tier = 'poor';
+                else if (rttMs > 200 || lossRate > 0.025) tier = 'fair';
+
+                updateCallQualityBadge(tier);
+                applyAdaptiveVideoQuality(tier);
+
+                if (tier === 'poor') {
+                    callPoorQualityStreak++;
+                    if (callPoorQualityStreak >= 4 && callType === 'video' && !callAutoAudioDowngraded && !callIsSharingScreen && callStream) {
+                        var vTrack = callStream.getVideoTracks()[0];
+                        if (vTrack && vTrack.enabled) {
+                            vTrack.enabled = false;
+                            callAutoAudioDowngraded = true;
+                            if (typeof showToast === 'function') showToast('Weak network — paused video to keep audio clear.', 'info');
+                        }
+                    }
+                } else {
+                    callPoorQualityStreak = 0;
+                    if (callAutoAudioDowngraded && tier === 'good' && callStream) {
+                        var camTrack = callStream.getVideoTracks()[0];
+                        if (camTrack) camTrack.enabled = true;
+                        callAutoAudioDowngraded = false;
+                        if (typeof showToast === 'function') showToast('Connection improved — video restored.', 'info');
+                    }
+                }
+            }).catch(function () {});
+        }, 2500);
+    }
+
+    if (!callAudioAnalyserInterval && (window.AudioContext || window.webkitAudioContext)) {
+        try {
+            var AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!callAudioCtx) callAudioCtx = new AudioCtx();
+            var localAnalyser = null;
+            var remoteAnalyser = null;
+            if (callStream && callStream.getAudioTracks().length) {
+                localAnalyser = callAudioCtx.createAnalyser();
+                localAnalyser.fftSize = 256;
+                callAudioCtx.createMediaStreamSource(callStream).connect(localAnalyser);
+            }
+            var remoteVid = document.getElementById('remote-call-video');
+            if (remoteVid && remoteVid.srcObject && remoteVid.srcObject.getAudioTracks().length) {
+                remoteAnalyser = callAudioCtx.createAnalyser();
+                remoteAnalyser.fftSize = 256;
+                callAudioCtx.createMediaStreamSource(remoteVid.srcObject).connect(remoteAnalyser);
+            }
+            var localBuf = localAnalyser ? new Uint8Array(localAnalyser.frequencyBinCount) : null;
+            var remoteBuf = remoteAnalyser ? new Uint8Array(remoteAnalyser.frequencyBinCount) : null;
+            callAudioAnalyserInterval = setInterval(function () {
+                var localEl = document.getElementById('local-call-video');
+                var remoteEl = document.getElementById('remote-call-video');
+                var audioHolder = document.getElementById('call-audio-placeholder');
+                if (localAnalyser && localBuf && localEl) {
+                    localAnalyser.getByteFrequencyData(localBuf);
+                    var lSum = 0;
+                    for (var i = 0; i < localBuf.length; i++) lSum += localBuf[i];
+                    localEl.classList.toggle('is-speaking', !callMuted && (lSum / localBuf.length) > 14);
+                }
+                if (remoteAnalyser && remoteBuf) {
+                    remoteAnalyser.getByteFrequencyData(remoteBuf);
+                    var rSum = 0;
+                    for (var j = 0; j < remoteBuf.length; j++) rSum += remoteBuf[j];
+                    var rSpeaking = (rSum / remoteBuf.length) > 14;
+                    if (remoteEl) remoteEl.classList.toggle('is-speaking', rSpeaking);
+                    if (audioHolder) audioHolder.classList.toggle('is-speaking', rSpeaking);
+                }
+            }, 220);
+        } catch (e) {}
+    }
+}
+
+function stopCallMonitors() {
+    if (callStatsInterval) { clearInterval(callStatsInterval); callStatsInterval = null; }
+    if (callAudioAnalyserInterval) { clearInterval(callAudioAnalyserInterval); callAudioAnalyserInterval = null; }
+    if (callAudioCtx) {
+        try { callAudioCtx.close(); } catch (e) {}
+        callAudioCtx = null;
+    }
+}
+
+function endChatCall(silent, reason) {
     if (callRingTimeout) { clearTimeout(callRingTimeout); callRingTimeout = null; }
     stopCallDurationTimer();
-    if (callPeer && !silent) sendCallSignal({ kind: 'hangup', to: callPartnerId, from: currentUser && currentUser.id, callId: callId });
+    stopCallMonitors();
+    stopCallRecording();
+    stopCallScreenShare(true);
+    unbindCallNetworkListeners();
+    if (callDataChannel) {
+        try { callDataChannel.close(); } catch (e) {}
+        callDataChannel = null;
+    }
+    if (callPeer && !silent) sendCallSignal({ kind: 'hangup', to: callPartnerId, from: currentUser && currentUser.id, callId: callId, reason: reason || 'hangup' });
     if (callPeer) callPeer.close();
     if (callStream) callStream.getTracks().forEach(function (track) { track.stop(); });
     callPeer = null; callStream = null; callId = null; callPartnerId = null; callMuted = false; pendingIncomingOffer = null;
+    resetCallCollabState();
     var panel = document.getElementById('call-panel');
     if (panel) { panel.classList.remove('open'); panel.setAttribute('aria-hidden', 'true'); }
     var modal = document.getElementById('incoming-call-modal');

@@ -522,6 +522,97 @@ app.post('/api/ai/chat', asyncRoute(async (req, res) => {
     }
 }));
 
+// ---- WEBRTC SIGNALING & GLOBAL TURN/STUN ----
+const callSignals = [];
+let callSignalSeq = 0;
+
+app.post('/api/calls/signal', (req, res) => {
+    const sig = req.body || {};
+    const toUser = String(sig.to || '').trim();
+    const fromUser = String(sig.from || '').trim();
+    const callId = String(sig.callId || '').trim();
+    const kind = String(sig.kind || '').trim();
+    if (!toUser || !fromUser || !callId || !kind) {
+        return res.status(400).json({ error: 'to, from, callId, and kind are required' });
+    }
+    const now = Date.now();
+    callSignalSeq += 1;
+    callSignals.push({
+        seq: callSignalSeq,
+        toUser,
+        toEmail: String(sig.toEmail || '').trim().toLowerCase(),
+        payload: sig,
+        createdAt: now
+    });
+    // Prune signals older than 2 minutes
+    while (callSignals.length && callSignals[0].createdAt < now - 120000) {
+        callSignals.shift();
+    }
+    res.json({ ok: true });
+});
+
+app.get('/api/calls/signal', (req, res) => {
+    const userId = String(req.query.userId || '').trim();
+    const email = String(req.query.email || '').trim().toLowerCase();
+    const since = Number(req.query.since || 0);
+    if (!userId && !email) {
+        return res.json({ signals: [], cursor: since });
+    }
+    const rows = callSignals.filter((r) => {
+        if (r.seq <= (Number.isFinite(since) ? since : 0)) return false;
+        return (userId && r.toUser === userId) || (email && (r.toUser.toLowerCase() === email || r.toEmail === email));
+    }).slice(0, 50);
+    res.json({
+        cursor: rows.length ? rows[rows.length - 1].seq : since,
+        signals: rows.map((r) => r.payload)
+    });
+});
+
+app.get('/api/calls/ice', asyncRoute(async (req, res) => {
+    const iceServers = [
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+    ];
+    let hasTurn = false;
+
+    if (process.env.CF_TURN_TOKEN_ID && process.env.CF_TURN_API_TOKEN) {
+        try {
+            const cfRes = await fetch(
+                `https://rtc.live.cloudflare.com/v1/turn/keys/${process.env.CF_TURN_TOKEN_ID}/credentials/generate-ice-servers`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${process.env.CF_TURN_API_TOKEN}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ ttl: 86400 })
+                }
+            );
+            if (cfRes.ok) {
+                const cfData = await cfRes.json();
+                if (cfData && Array.isArray(cfData.iceServers)) {
+                    iceServers.push(...cfData.iceServers);
+                    hasTurn = true;
+                }
+            }
+        } catch (e) { /* fall through to static TURN or STUN */ }
+    }
+
+    if (process.env.TURN_URLS && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
+        const urls = String(process.env.TURN_URLS).split(',').map((u) => u.trim()).filter(Boolean);
+        if (urls.length) {
+            iceServers.push({
+                urls,
+                username: String(process.env.TURN_USERNAME),
+                credential: String(process.env.TURN_CREDENTIAL)
+            });
+            hasTurn = true;
+        }
+    }
+    res.json({ iceServers, hasTurn });
+}));
+
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((error, req, res, next) => {
     console.error(error);
